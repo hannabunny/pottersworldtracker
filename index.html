@@ -495,6 +495,7 @@ DB.characters.forEach(c => {
   if (c.graduationPostCount === undefined) c.graduationPostCount = null;
   if (!c.lastCheckTermId)     c.lastCheckTermId     = null;
   if (c.lastCheckPostCount === undefined)  c.lastCheckPostCount  = null;
+  if (!c.miscPostsByTerm)   c.miscPostsByTerm     = {};
   // migrate requirements to include postsPerThread
   const migrateReqs = reqs => reqs.forEach(r => { if (r.postsPerThread === undefined) r.postsPerThread = 0; });
   migrateReqs(c.defaultRequirements);
@@ -506,6 +507,10 @@ DB.threads.forEach(t => {
   if (t.requirementId === undefined) t.requirementId = null;
   if (t.status === 'open')   t.status = 'to_reply';
   if (!THREAD_STATUSES.includes(t.status)) t.status = 'waiting';
+  if (!t.postsByTerm) {
+    t.postsByTerm = {};
+    if ((t.postCount||0) > 0 && t.termId) t.postsByTerm[String(t.termId)] = t.postCount;
+  }
 });
 
 // ═══════════════════════════════════════════
@@ -513,6 +518,8 @@ DB.threads.forEach(t => {
 // ═══════════════════════════════════════════
 const uid    = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const today  = () => new Date().toISOString().slice(0,10);
+const threadTotalPosts  = th => Object.values(th.postsByTerm||{}).reduce((a,v)=>a+v,0);
+const threadPostsForTerm = (th, termId) => (th.postsByTerm||{})[String(termId)] || 0;
 const esc    = s => s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : '';
 const slugify = s => s.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
 const daysBetween = (a,b) => Math.round((new Date(b) - new Date(a)) / 86400000);
@@ -557,7 +564,7 @@ function daysCls(n) { return n >= 28 ? 'days-crit' : n >= 21 ? 'days-warn' : 'da
 function reqDone(threads, req) {
   return threads.filter(t =>
     t.requirementId === req.id &&
-    ((req.postsPerThread||0) === 0 || (t.postCount||0) >= (req.postsPerThread||0))
+    ((req.postsPerThread||0) === 0 || threadPostsForTerm(t, req.termId) >= (req.postsPerThread||0))
   ).length;
 }
 // Human-readable requirement meta string
@@ -644,7 +651,7 @@ function renderDashboard() {
 
   const activeChars  = DB.characters.filter(c=>c.status==='active');
   const ctThreads    = ct ? DB.threads.filter(th=>th.termId==ct.id) : [];
-  const ctPosts      = ctThreads.reduce((a,t)=>a+(t.postCount||0),0);
+  const ctPosts      = ct ? DB.threads.reduce((a,t)=>a+threadPostsForTerm(t,ct.id),0) : 0;
   const repliesOwed  = DB.threads.filter(t=>t.status==='to_reply').length;
   const startersOwed = DB.threads.filter(t=>t.status==='to_start').length;
 
@@ -765,7 +772,7 @@ function renderDashboard() {
       </td>
       <td class="text-sm">${esc(th.title)}</td>
       <td class="text-dim text-xs">${esc(tm?.name||'—')}</td>
-      <td style="text-align:center">${th.postCount||0}</td>
+      <td style="text-align:center">${threadTotalPosts(th)}</td>
       <td style="text-align:center">${th.wordCount?th.wordCount.toLocaleString():0}</td>
       <td><span class="badge badge-${th.status}">${th.status.replace('_',' ')}</span></td>
     </tr>`;
@@ -815,7 +822,7 @@ function renderCharacters() {
   });
   const cards = sorted.map(ch=>{
     const threads = DB.threads.filter(t=>t.characterId===ch.id);
-    const posts   = threads.reduce((a,t)=>a+(t.postCount||0),0);
+    const posts   = threads.reduce((a,t)=>a+threadTotalPosts(t),0);
     const age     = timeOnSite(ch.registrationDate);
     const col     = ch.color||'#c9a84c';
     const houseKey = ch.house ? `hb-${ch.house}` : 'hb-Other';
@@ -852,7 +859,7 @@ function viewCharacter(id) {
   if (!ch) return;
   const ct = getCurrentTerm();
   const threads = DB.threads.filter(t=>t.characterId===id);
-  const totalPosts = threads.reduce((a,t)=>a+(t.postCount||0),0);
+  const totalPosts = threads.reduce((a,t)=>a+threadTotalPosts(t),0);
   const totalWords = threads.reduce((a,t)=>a+(t.wordCount||0),0);
   const col = ch.color||'#c9a84c';
   const age = timeOnSite(ch.registrationDate);
@@ -890,7 +897,7 @@ function viewCharacter(id) {
         ${tagHtml?`<div style="margin-top:2px">${tagHtml}</div>`:''}
       </td>
       <td class="text-dim text-xs">${esc(tm?.name||'—')}</td>
-      <td style="text-align:center">${th.postCount||0}</td>
+      <td style="text-align:center">${threadTotalPosts(th)}</td>
       <td style="text-align:center">${th.wordCount?th.wordCount.toLocaleString():0}</td>
       <td>${th.requirementTag?`<span class="req-tag">${esc(th.requirementTag)}</span>`:'<span class="text-dim">—</span>'}</td>
       <td><span class="badge badge-${th.status}">${th.status.replace('_',' ')}</span></td>
@@ -982,6 +989,15 @@ function charFormHtml(ch) {
     <div class="form-grid-2">
       <div class="form-row"><label>Pre-tracking Post Count</label><input type="number" class="finput" name="startPostCount" min="0" value="${ch?.startPostCount||0}"></div>
       <div class="form-row"><label>Avatar URL</label><input class="finput" name="avatarUrl" placeholder="https://…" value="${esc(ch?.avatarUrl||'')}"></div>
+    </div>
+    <div class="form-row">
+      <label>Misc OOC Posts by Term <span class="text-dim text-xs">(counted in totals but not in threads)</span></label>
+      <div id="misc-rows">${
+        Object.entries(ch?.miscPostsByTerm||{}).length
+          ? Object.entries(ch.miscPostsByTerm).map(([tid,cnt])=>miscRowHtml(tid,cnt)).join('')
+          : ''
+      }</div>
+      <button type="button" class="btn btn-ghost btn-xs" style="margin-top:4px" onclick="addMiscRow()">+ Add Term</button>
     </div>
     <div class="form-row"><label>Important Info (partners, abilities, children…)</label>
       <textarea class="finput" name="importantInfo">${esc(ch?.importantInfo||'')}</textarea>
@@ -1102,6 +1118,7 @@ function saveCharacter() {
     work:              form.querySelector('[name=work]').value.trim(),
     faceClaim:         form.querySelector('[name=faceClaim]').value.trim(),
     startPostCount:    parseInt(form.querySelector('[name=startPostCount]').value)||0,
+    miscPostsByTerm:   (()=>{const m={};form.querySelectorAll('#misc-rows .misc-row').forEach(r=>{const t=r.querySelector('[name=misc-term]').value,p=parseInt(r.querySelector('[name=misc-posts]').value)||0;if(t&&p>0)m[String(t)]=(m[String(t)]||0)+p;});return m;})(),
     avatarUrl:         form.querySelector('[name=avatarUrl]').value.trim(),
     importantInfo:     form.querySelector('[name=importantInfo]').value.trim(),
     joinTermId:          parseInt(form.querySelector('[name=joinTermId]').value)||null,
@@ -1144,7 +1161,7 @@ function renderThreads() {
   if (fq) list=list.filter(t=>t.title.toLowerCase().includes(fq)||(t.partner||'').toLowerCase().includes(fq)||(t.tags||[]).join(' ').toLowerCase().includes(fq));
   list=[...list].sort((a,b)=>(b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||''));
 
-  const totalPosts=list.reduce((a,t)=>a+(t.postCount||0),0);
+  const totalPosts=list.reduce((a,t)=>a+threadTotalPosts(t),0);
   const totalWords=list.reduce((a,t)=>a+(t.wordCount||0),0);
 
   const charOpts=DB.characters.map(c=>`<option value="${c.id}"${c.id===fc?' selected':''}>${esc(c.name)}</option>`).join('');
@@ -1168,7 +1185,7 @@ function renderThreads() {
         ${tagHtml?`<div>${tagHtml}</div>`:''}
       </td>
       <td class="text-dim text-xs">${esc(tm?.name||'—')}</td>
-      <td style="text-align:center">${th.postCount||0}</td>
+      <td style="text-align:center">${threadTotalPosts(th)}</td>
       <td style="text-align:center">${th.wordCount?th.wordCount.toLocaleString():0}</td>
       <td>${th.requirementTag?`<span class="req-tag">${esc(th.requirementTag)}</span>`:'<span class="text-dim">—</span>'}</td>
       <td><span class="badge badge-${th.status}">${th.status.replace('_',' ')}</span></td>
@@ -1238,7 +1255,15 @@ function threadFormHtml(th) {
       </div>
     </div>
     <div class="form-grid-2">
-      <div class="form-row"><label>My Post Count</label><input type="number" class="finput" name="postCount" min="0" value="${th?.postCount||0}"></div>
+      <div class="form-row">
+        <label>Posts by Term</label>
+        <div id="pbt-rows">${
+          Object.entries(th?.postsByTerm||{}).length
+            ? Object.entries(th.postsByTerm).map(([tid,cnt])=>pbtRowHtml(tid,cnt)).join('')
+            : pbtRowHtml(th?.termId||getCurrentTerm()?.id||'', 0)
+        }</div>
+        <button type="button" class="btn btn-ghost btn-xs" style="margin-top:4px" onclick="addPbtRow()">+ Add Term</button>
+      </div>
       <div class="form-row"><label>Word Count</label><input type="number" class="finput" name="wordCount" min="0" value="${th?.wordCount||0}"></div>
     </div>
     <div class="form-grid-2">
@@ -1282,6 +1307,35 @@ function updateThrReqOpts(charId) {
   sel.innerHTML = '<option value="">— none —</option>' + buildReqOpts(charId, termId, null);
 }
 
+function pbtTermOpts(selected='') {
+  return [...DB.terms].sort((a,b)=>b.id-a.id)
+    .map(t=>`<option value="${t.id}"${String(t.id)===String(selected)?' selected':''}>${esc(t.name)}</option>`)
+    .join('');
+}
+function pbtRowHtml(termId='', posts=0) {
+  return `<div class="pbt-row" style="display:flex;gap:6px;margin-bottom:6px;align-items:center">
+    <select class="finput" name="pbt-term" style="flex:1"><option value="">— term —</option>${pbtTermOpts(termId)}</select>
+    <input type="number" class="finput" name="pbt-posts" min="0" value="${posts}" style="width:80px;flex-shrink:0" placeholder="posts">
+    <button type="button" class="btn btn-ghost btn-xs" onclick="this.closest('.pbt-row').remove()" style="flex-shrink:0">×</button>
+  </div>`;
+}
+function addPbtRow() {
+  const el = document.getElementById('pbt-rows');
+  if (el) el.insertAdjacentHTML('beforeend', pbtRowHtml());
+}
+
+function miscRowHtml(termId='', posts=0) {
+  return `<div class="misc-row" style="display:flex;gap:6px;margin-bottom:6px;align-items:center">
+    <select class="finput" name="misc-term" style="flex:1"><option value="">— term —</option>${pbtTermOpts(termId)}</select>
+    <input type="number" class="finput" name="misc-posts" min="0" value="${posts}" style="width:80px;flex-shrink:0" placeholder="posts">
+    <button type="button" class="btn btn-ghost btn-xs" onclick="this.closest('.misc-row').remove()" style="flex-shrink:0">×</button>
+  </div>`;
+}
+function addMiscRow() {
+  const el = document.getElementById('misc-rows');
+  if (el) el.insertAdjacentHTML('beforeend', miscRowHtml());
+}
+
 let _editThreadId=null;
 function addThread(preCharId) {
   _editThreadId=null;
@@ -1309,7 +1363,7 @@ function saveThread() {
     url:              form.querySelector('[name=url]').value.trim(),
     termId:           parseInt(form.querySelector('[name=termId]').value)||null,
     status:           form.querySelector('[name=status]').value,
-    postCount:        parseInt(form.querySelector('[name=postCount]').value)||0,
+    postsByTerm:      (()=>{const m={};form.querySelectorAll('#pbt-rows .pbt-row').forEach(r=>{const t=r.querySelector('[name=pbt-term]').value,p=parseInt(r.querySelector('[name=pbt-posts]').value)||0;if(t&&p>0)m[String(t)]=(m[String(t)]||0)+p;});return m;})(),
     wordCount:        parseInt(form.querySelector('[name=wordCount]').value)||0,
     requirementId:    form.querySelector('[name=requirementId]').value||null,
     lastActivityDate: form.querySelector('[name=lastActivityDate]').value||null,
@@ -1332,22 +1386,28 @@ function logPost(id) {
   const col=ch?.color||'var(--gold)';
   openModal('Log Post — ' + (th.title.length>40?th.title.slice(0,40)+'…':th.title),
     `<div style="font-size:12px;color:var(--dim);margin-bottom:14px;border-left:3px solid ${col};padding-left:8px">
-      ${esc(ch?.name||'—')} · currently ${th.postCount||0} posts, ${th.wordCount?th.wordCount.toLocaleString():0} words
+      ${esc(ch?.name||'—')} · currently ${threadTotalPosts(th)} posts, ${th.wordCount?th.wordCount.toLocaleString():0} words
     </div>
     <form id="log-form" onsubmit="return false">
       <div class="form-grid-2">
         <div class="form-row"><label>Add Posts</label><input type="number" class="finput" id="log-posts" min="0" value="1" placeholder="+N"></div>
-        <div class="form-row"><label>Add Words</label><input type="number" class="finput" id="log-words" min="0" value="0" placeholder="+N"></div>
+        <div class="form-row"><label>Term for these posts *</label>
+          <select class="finput" id="log-term">
+            <option value="">— select —</option>
+            ${[...DB.terms].sort((a,b)=>b.id-a.id).map(t=>`<option value="${t.id}"${t.id===(getCurrentTerm()?.id)?' selected':''}>${esc(t.name)}</option>`).join('')}
+          </select>
+        </div>
       </div>
       <div class="form-grid-2">
+        <div class="form-row"><label>Add Words</label><input type="number" class="finput" id="log-words" min="0" value="0" placeholder="+N"></div>
         <div class="form-row"><label>New Status</label>
           <select class="finput" id="log-status">
             ${THREAD_STATUSES.map(s=>`<option value="${s}"${s===th.status?' selected':''}>${s.replace('_',' ')}</option>`).join('')}
           </select>
         </div>
-        <div class="form-row"><label>Last Activity Date</label>
-          <input type="date" class="finput" id="log-date" value="${today()}">
-        </div>
+      </div>
+      <div class="form-row"><label>Last Activity Date</label>
+        <input type="date" class="finput" id="log-date" value="${today()}">
       </div>
     </form>`,
     [{label:'Save',cls:'btn-primary',action:`saveLogPost('${id}')`},
@@ -1355,7 +1415,12 @@ function logPost(id) {
 }
 function saveLogPost(id) {
   const th=DB.threads.find(t=>t.id===id); if (!th) return;
-  th.postCount=(th.postCount||0)+( parseInt(document.getElementById('log-posts').value)||0);
+  const logTermId = document.getElementById('log-term').value;
+  const addPosts  = parseInt(document.getElementById('log-posts').value)||0;
+  if (logTermId && addPosts > 0) {
+    if (!th.postsByTerm) th.postsByTerm = {};
+    th.postsByTerm[String(logTermId)] = (th.postsByTerm[String(logTermId)]||0) + addPosts;
+  }
   th.wordCount=(th.wordCount||0)+( parseInt(document.getElementById('log-words').value)||0);
   th.status   =document.getElementById('log-status').value;
   th.lastActivityDate=document.getElementById('log-date').value||today();
@@ -1408,10 +1473,10 @@ function renderRequirements() {
       const need = req.countRequired || 1;
       const ppt  = req.postsPerThread || 0;
       const done = linked.filter(t =>
-        ppt === 0 || (t.postCount||0) >= ppt
+        ppt === 0 || threadPostsForTerm(t, req.termId) >= ppt
       ).length;
       const ok   = done >= need;
-      const totalPosts  = linked.reduce((s,t) => s + (t.postCount||0), 0);
+      const totalPosts  = linked.reduce((s,t) => s + threadPostsForTerm(t, req.termId), 0);
       const totalNeeded = need * ppt;
       const pct = ppt > 0
         ? Math.min(100, Math.round((totalPosts / totalNeeded) * 100))
@@ -1419,12 +1484,13 @@ function renderRequirements() {
       const badgeLabel = ppt > 0 ? `${totalPosts}/${totalNeeded} posts` : `${done}/${need}`;
 
       const linkedRows = linked.map(t => {
-        const qualifies = (req.postsPerThread||0) === 0 || (t.postCount||0) >= (req.postsPerThread||0);
+        const tPosts = threadPostsForTerm(t, req.termId);
+        const qualifies = ppt === 0 || tPosts >= ppt;
         return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border2)">
           <span class="dot ${qualifies?'dot-current':'dot-shutdown'}"></span>
           <span class="text-sm" style="flex:1">${esc(t.title)}${t.url?` <a href="${esc(t.url)}" target="_blank" class="text-xs">↗</a>`:''}</span>
-          <span class="text-xs text-dim">${t.postCount||0} post${(t.postCount||0)!==1?'s':''}</span>
-          ${!qualifies&&req.postsPerThread>0?`<span class="text-xs days-warn">needs ${req.postsPerThread-( t.postCount||0)} more</span>`:''}
+          <span class="text-xs text-dim">${tPosts} post${tPosts!==1?'s':''}</span>
+          ${!qualifies&&ppt>0?`<span class="text-xs days-warn">needs ${ppt-tPosts} more</span>`:''}
         </div>`;
       }).join('');
 
@@ -1578,7 +1644,7 @@ function renderTerms() {
     const isCur=t>=item.start&&t<=item.end, isPast=t>item.end;
     if (type==='term') {
       const thr=DB.threads.filter(th=>th.termId==item.id);
-      const posts=thr.reduce((a,t)=>a+(t.postCount||0),0);
+      const posts=DB.threads.reduce((a,t)=>a+threadPostsForTerm(t,item.id),0);
       const words=thr.reduce((a,t)=>a+(t.wordCount||0),0);
       const dot=isCur?'dot-current':isPast?'dot-term':'dot-dim';
       return `<tr${isCur?' style="background:rgba(201,168,76,.035)"':''}>
@@ -1755,7 +1821,9 @@ function calcStats() {
     const col=ch.color||'var(--dim)';
     const td=terms.map(tm=>{
       const thr=DB.threads.filter(t=>t.characterId===ch.id&&t.termId==tm.id);
-      return {posts:thr.reduce((a,t)=>a+(t.postCount||0),0),words:thr.reduce((a,t)=>a+(t.wordCount||0),0),count:thr.length};
+      const allThr=DB.threads.filter(t=>t.characterId===ch.id);
+      const miscForTerm=(ch.miscPostsByTerm||{})[String(tm.id)]||0;
+      return {posts:allThr.reduce((a,t)=>a+threadPostsForTerm(t,tm.id),0)+miscForTerm,words:thr.reduce((a,t)=>a+(t.wordCount||0),0),count:thr.length};
     });
     const totalPosts=td.reduce((a,t)=>a+t.posts,0);
     const totalWords=td.reduce((a,t)=>a+t.words,0);
@@ -1811,8 +1879,9 @@ function calcEligibility() {
 
   const data = activeChars.map(ch => {
     const threads    = DB.threads.filter(th => th.characterId === ch.id);
-    const tracked    = threads.reduce((a, th) => a + (th.postCount||0), 0);
-    const totalPosts = (ch.startPostCount||0) + tracked;
+    const tracked    = threads.reduce((a, th) => a + threadTotalPosts(th), 0);
+    const miscTotal  = Object.values(ch.miscPostsByTerm||{}).reduce((a,v)=>a+v,0);
+    const totalPosts = (ch.startPostCount||0) + tracked + miscTotal;
 
     // Terms on board
     const tob = ch.joinTermId
@@ -1887,8 +1956,6 @@ function calcEligibility() {
   const nonSpirits  = data.filter(d => !d.isSpirit);
   const allMeetMins = nonSpirits.every(d => d.meetsMin);
   const groupSum    = data.reduce((a, d) => a + d.avgPerTerm, 0);
-  const groupMinSum = nonSpirits.reduce((a, d) => a + d.personalMin, 0);
-  const groupComp   = groupSum >= groupMinSum;
   const hasPending  = data.some(d => d.totalPosts === 0 && !(d.ch.startPostCount));
 
   function eligBadge(ok, pending) {
@@ -1896,7 +1963,7 @@ function calcEligibility() {
     return ok ? `<span class="badge badge-active">Eligible</span>` : `<span class="badge badge-deleted">Not Eligible</span>`;
   }
 
-  const twinsOk      = nonSpirits.length >= 2 && (allMeetMins || groupComp);
+  const twinsOk      = nonSpirits.length >= 2 && allMeetMins;
   const twinsPending = nonSpirits.length < 2 || hasPending;
 
   const adultChars    = data.filter(d => d.isAdult);
@@ -1926,9 +1993,9 @@ function calcEligibility() {
       <div class="grid-2" style="gap:14px">
         <div class="card" style="margin-bottom:0;background:rgba(255,255,255,.02)">
           <div style="font-weight:700;font-family:'Playfair Display',serif;font-size:1rem;margin-bottom:6px">Twins Eligibility</div>
-          <div class="text-xs text-dim" style="margin-bottom:10px">20+/term baseline per character. 2+ RL years → 10+/term. Spirits: no minimum. Group totals can compensate.</div>
+          <div class="text-xs text-dim" style="margin-bottom:10px">All non-spirit characters must individually meet their minimum (20/term; 10/term after 2+ RL years).</div>
           <div>${eligBadge(twinsOk, twinsPending)}</div>
-          <div class="text-xs text-dim" style="margin-top:8px">Avg sum: ${groupSum.toFixed(1)} · Required: ≥ ${groupMinSum}</div>
+          <div class="text-xs text-dim" style="margin-top:8px">Meeting min: ${nonSpirits.filter(d=>d.meetsMin).length}/${nonSpirits.length}</div>
         </div>
         <div class="card" style="margin-bottom:0;background:rgba(255,255,255,.02)">
           <div style="font-weight:700;font-family:'Playfair Display',serif;font-size:1rem;margin-bottom:6px">Adult-Character</div>
