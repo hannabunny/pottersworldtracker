@@ -1405,12 +1405,18 @@ function renderRequirements() {
       const tm  = DB.terms.find(t => t.id == req.termId);
       const col = ch?.color || 'var(--gold)';
       const linked = DB.threads.filter(t => t.requirementId === req.id);
-      const done = linked.filter(t =>
-        (req.postsPerThread||0) === 0 || (t.postCount||0) >= (req.postsPerThread||0)
-      ).length;
       const need = req.countRequired || 1;
+      const ppt  = req.postsPerThread || 0;
+      const done = linked.filter(t =>
+        ppt === 0 || (t.postCount||0) >= ppt
+      ).length;
       const ok   = done >= need;
-      const pct  = Math.min(100, Math.round((done/need)*100));
+      const totalPosts  = linked.reduce((s,t) => s + (t.postCount||0), 0);
+      const totalNeeded = need * ppt;
+      const pct = ppt > 0
+        ? Math.min(100, Math.round((totalPosts / totalNeeded) * 100))
+        : Math.min(100, Math.round((done / need) * 100));
+      const badgeLabel = ppt > 0 ? `${totalPosts}/${totalNeeded} posts` : `${done}/${need}`;
 
       const linkedRows = linked.map(t => {
         const qualifies = (req.postsPerThread||0) === 0 || (t.postCount||0) >= (req.postsPerThread||0);
@@ -1433,7 +1439,7 @@ function renderRequirements() {
             </div>
           </div>
           <div style="display:flex;gap:6px;align-items:center">
-            <span class="badge ${ok?'badge-active':'badge-deleted'}">${done}/${need}</span>
+            <span class="badge ${ok?'badge-active':'badge-deleted'}">${badgeLabel}</span>
             <button class="btn btn-ghost btn-xs" onclick="editRequirement('${req.id}')">Edit</button>
             <button class="btn btn-danger btn-xs" onclick="deleteRequirement('${req.id}')">Del</button>
           </div>
