@@ -1,0 +1,1782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HP RPG Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:      #0e0c09;
+  --surface: #1a1712;
+  --s2:      #221e17;
+  --s3:      #2a2620;
+  --gold:    #c8a04e;
+  --gold2:   #e4ba68;
+  --gold3:   #a47e30;
+  --text:    #f0e8d4;
+  --muted:   #a89474;
+  --dim:     #6a5e44;
+  --border:  rgba(200,160,78,.13);
+  --border2: rgba(255,255,255,.07);
+  --radius:  12px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  background-image:
+    radial-gradient(ellipse 80% 55% at 15% 85%, rgba(180,80,20,.055) 0%, transparent 52%),
+    radial-gradient(ellipse 60% 70% at 85% 12%, rgba(120,55,10,.06)  0%, transparent 52%);
+  color: var(--text);
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--gold); text-decoration: none; }
+a:hover { color: var(--gold2); }
+
+/* ── Gradient text ── */
+.grad {
+  background: linear-gradient(135deg, var(--gold3) 0%, var(--gold2) 45%, var(--gold) 80%);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+
+/* ════════════════════════════════════
+   HEADER
+════════════════════════════════════ */
+header {
+  background: rgba(7,7,18,.92);
+  border-bottom: 1px solid rgba(212,168,67,.18);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  position: sticky; top: 0; z-index: 100;
+  box-shadow: 0 1px 0 rgba(212,168,67,.06), 0 4px 32px rgba(0,0,0,.55);
+}
+.header-top {
+  padding: 14px 28px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.header-logo {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.25rem; font-weight: 700; letter-spacing: .06em;
+  background: linear-gradient(120deg, var(--gold3), var(--gold2) 50%, var(--gold));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  text-shadow: none;
+}
+.header-actions { display: flex; gap: 6px; }
+nav { display: flex; padding: 0 20px; gap: 2px; }
+.tab-btn {
+  background: none; border: none; border-bottom: 2px solid transparent;
+  padding: 10px 16px; color: var(--dim); cursor: pointer;
+  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 500; letter-spacing: .01em;
+  transition: color .18s, border-color .18s;
+}
+.tab-btn:hover { color: var(--muted); }
+.tab-btn.active { color: var(--gold2); border-bottom-color: var(--gold); }
+
+/* ════════════════════════════════════
+   LAYOUT
+════════════════════════════════════ */
+main { padding: 28px 32px; max-width: 1400px; margin: 0 auto; }
+.page { display: none; }
+.page.active { display: block; }
+
+.section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+.section-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.6rem; font-weight: 700; letter-spacing: .02em;
+  background: linear-gradient(135deg, var(--gold3), var(--gold2) 55%, var(--gold));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+
+/* ════════════════════════════════════
+   CARDS
+════════════════════════════════════ */
+.card {
+  background: rgba(14,14,32,.75);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px 22px;
+  margin-bottom: 16px;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 2px 20px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.03);
+  transition: border-color .2s, box-shadow .2s;
+}
+.card:hover { border-color: rgba(212,168,67,.2); box-shadow: 0 4px 30px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.04); }
+
+.card-title {
+  font-family: 'Playfair Display', serif;
+  font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; font-weight: 600;
+  background: linear-gradient(120deg, var(--gold3), var(--gold2));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  margin-bottom: 16px; display: block;
+}
+
+/* ════════════════════════════════════
+   CHARACTER CARDS
+════════════════════════════════════ */
+.char-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+
+.char-card {
+  background: rgba(14,14,32,.7);
+  border: 1px solid var(--border);
+  border-radius: 16px; overflow: hidden; cursor: pointer;
+  backdrop-filter: blur(20px);
+  transition: transform .22s ease, box-shadow .22s ease, border-color .22s;
+}
+.char-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 20px 48px rgba(0,0,0,.55), 0 0 0 1px rgba(212,168,67,.22);
+  border-color: rgba(212,168,67,.28);
+}
+.char-stripe { height: 3px; }
+.char-card-body { padding: 18px 14px 14px; }
+
+.char-avatar-wrap {
+  width: 60px; height: 60px; border-radius: 50%;
+  margin: 0 auto 12px; overflow: hidden;
+  border: 2px solid rgba(255,255,255,.1);
+  box-shadow: 0 0 0 3px rgba(0,0,0,.4);
+}
+.char-avatar-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.char-avatar-init {
+  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  font-family: 'Playfair Display', serif; font-size: 1.3rem; font-weight: 700;
+}
+.char-card-name { text-align: center; font-weight: 600; font-size: .9rem; margin-bottom: 8px; line-height: 1.3; }
+.char-card-meta { display: flex; justify-content: center; gap: 5px; margin-bottom: 10px; flex-wrap: wrap; }
+.char-card-stats { font-size: 11px; color: var(--dim); text-align: center; line-height: 1.85; }
+
+/* ════════════════════════════════════
+   GRID & STAT BOXES
+════════════════════════════════════ */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; }
+
+.stat-box { text-align: center; }
+.stat-val {
+  font-family: 'Playfair Display', serif;
+  font-size: 2.2rem; font-weight: 700; line-height: 1.1;
+  background: linear-gradient(135deg, var(--gold3), var(--gold2));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+.stat-lbl { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .1em; margin-top: 4px; font-weight: 500; }
+
+/* ════════════════════════════════════
+   TABLES
+════════════════════════════════════ */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th {
+  text-align: left; padding: 9px 12px;
+  color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: .1em;
+  border-bottom: 1px solid var(--border); font-weight: 500; white-space: nowrap;
+}
+td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.025); vertical-align: middle; font-size: 13px; }
+tr:hover td { background: rgba(212,168,67,.03); }
+
+/* ════════════════════════════════════
+   BADGES
+════════════════════════════════════ */
+.badge {
+  display: inline-block; padding: 3px 9px; border-radius: 20px;
+  font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+}
+.badge-active   { background: rgba(52,211,153,.1);  color: #34d399; border: 1px solid rgba(52,211,153,.22); }
+.badge-inactive { background: rgba(251,191,36,.1);  color: #fbbf24; border: 1px solid rgba(251,191,36,.22); }
+.badge-deleted  { background: rgba(248,113,113,.1); color: #f87171; border: 1px solid rgba(248,113,113,.22); }
+.badge-deceased { background: rgba(100,116,139,.08);color: #64748b; border: 1px solid rgba(100,116,139,.18); }
+.badge-future   { background: rgba(167,139,250,.1); color: #a78bfa; border: 1px solid rgba(167,139,250,.22); }
+.badge-to_start { background: rgba(167,139,250,.1); color: #a78bfa; border: 1px solid rgba(167,139,250,.22); }
+.badge-to_reply { background: rgba(52,211,153,.1);  color: #34d399; border: 1px solid rgba(52,211,153,.22); }
+.badge-waiting  { background: rgba(96,165,250,.1);  color: #60a5fa; border: 1px solid rgba(96,165,250,.22); }
+.badge-closed   { background: rgba(71,85,105,.08);  color: #475569; border: 1px solid rgba(71,85,105,.18); }
+.badge-dropped  { background: rgba(51,65,85,.08);   color: #334155; border: 1px solid rgba(51,65,85,.15); }
+
+/* ════════════════════════════════════
+   HOUSE BADGES
+════════════════════════════════════ */
+.house-badge {
+  font-size: 10px; padding: 3px 9px; border-radius: 20px;
+  font-weight: 700; letter-spacing: .04em;
+  font-family: 'DM Sans', sans-serif;
+}
+.hb-Gryffindor { background: rgba(100,0,2,.8);  color: #e8b84b; border: 1px solid rgba(160,20,20,.5); }
+.hb-Slytherin   { background: rgba(12,40,22,.8); color: #86c98a; border: 1px solid rgba(24,70,40,.5); }
+.hb-Hufflepuff  { background: rgba(100,76,0,.8); color: #f5d060; border: 1px solid rgba(160,120,0,.5); }
+.hb-Ravenclaw   { background: rgba(8,14,56,.8);  color: #8aadcc; border: 1px solid rgba(24,44,100,.5); }
+.hb-Other       { background: rgba(24,24,40,.8); color: #52496a; border: 1px solid rgba(50,50,70,.4); }
+
+/* ════════════════════════════════════
+   BUTTONS
+════════════════════════════════════ */
+.btn {
+  padding: 8px 18px; border-radius: 9px; border: none; cursor: pointer;
+  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 500;
+  transition: all .18s ease; letter-spacing: .01em; white-space: nowrap;
+}
+.btn-primary {
+  background: linear-gradient(135deg, #c8a030 0%, #e8bf50 50%, #c8a030 100%);
+  background-size: 200% auto;
+  color: #07071a; font-weight: 700;
+  box-shadow: 0 2px 14px rgba(212,168,67,.2);
+}
+.btn-primary:hover {
+  background-position: right center;
+  box-shadow: 0 4px 22px rgba(212,168,67,.38);
+  transform: translateY(-1px);
+}
+.btn-ghost {
+  background: rgba(255,255,255,.04);
+  color: var(--muted); border: 1px solid var(--border2);
+}
+.btn-ghost:hover { color: var(--text); background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.14); }
+.btn-danger { background: rgba(248,113,113,.07); color: #f87171; border: 1px solid rgba(248,113,113,.2); }
+.btn-danger:hover { background: rgba(248,113,113,.14); }
+.btn-sm { padding: 4px 12px; font-size: 11px; border-radius: 7px; }
+.btn-xs { padding: 2px 8px;  font-size: 10px; border-radius: 5px; }
+
+/* ════════════════════════════════════
+   ALERTS
+════════════════════════════════════ */
+.alert { padding: 12px 16px; border-radius: 10px; margin-bottom: 10px; font-size: 13px; line-height: 1.55; }
+.alert-warn { background: rgba(248,113,113,.06); border: 1px solid rgba(248,113,113,.16); border-left: 3px solid #f87171; color: #fecaca; }
+.alert-info { background: rgba(212,168,67,.06);  border: 1px solid rgba(212,168,67,.16);  border-left: 3px solid var(--gold); color: var(--muted); }
+.alert-ok   { background: rgba(52,211,153,.06);  border: 1px solid rgba(52,211,153,.16);  border-left: 3px solid #34d399; color: #a7f3d0; }
+
+/* ════════════════════════════════════
+   FORMS
+════════════════════════════════════ */
+.form-row { margin-bottom: 15px; }
+.form-row label {
+  display: block; font-size: 10px; color: var(--dim); margin-bottom: 5px;
+  text-transform: uppercase; letter-spacing: .09em; font-weight: 500;
+}
+.finput {
+  width: 100%;
+  background: rgba(255,255,255,.032); border: 1px solid var(--border2);
+  border-radius: 9px; padding: 10px 13px;
+  color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 13px;
+  transition: border-color .16s, box-shadow .16s, background .16s;
+}
+.finput:focus {
+  outline: none;
+  border-color: rgba(212,168,67,.45);
+  background: rgba(212,168,67,.03);
+  box-shadow: 0 0 0 3px rgba(212,168,67,.09);
+}
+.finput::placeholder { color: var(--dim); opacity: .7; }
+.finput[type=color] { padding: 3px 5px; height: 40px; cursor: pointer; }
+textarea.finput { resize: vertical; min-height: 76px; }
+select option { background: var(--s2); }
+.form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.form-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+
+/* ════════════════════════════════════
+   MODAL
+════════════════════════════════════ */
+.modal-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  z-index: 200; overflow-y: auto; padding: 24px;
+}
+.modal-overlay.active { display: flex; align-items: flex-start; justify-content: center; }
+.modal {
+  background: rgba(12,12,28,.97);
+  border: 1px solid rgba(212,168,67,.22);
+  border-top: 2px solid var(--gold);
+  border-radius: 18px; padding: 28px;
+  width: 100%; max-width: 660px; margin-top: 32px;
+  box-shadow: 0 32px 80px rgba(0,0,0,.72), 0 0 0 1px rgba(255,255,255,.02);
+}
+.modal-lg { max-width: 820px; }
+.modal-title {
+  font-family: 'Playfair Display', serif; font-size: 1.2rem; font-weight: 700;
+  background: linear-gradient(120deg, var(--gold3), var(--gold2));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+  margin-bottom: 22px; letter-spacing: .02em;
+}
+.modal-footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--border2); }
+
+/* ════════════════════════════════════
+   REQUIREMENT UI
+════════════════════════════════════ */
+.req-tag { display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 10px; background: rgba(167,139,250,.1); color: #a78bfa; border: 1px solid rgba(167,139,250,.22); font-weight: 500; }
+.req-ok   { background: rgba(52,211,153,.09);  color: #34d399; border-color: rgba(52,211,153,.22); }
+.req-miss { background: rgba(248,113,113,.09); color: #f87171; border-color: rgba(248,113,113,.22); }
+.req-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(255,255,255,.025); border: 1px solid var(--border2); border-radius: 8px; margin-bottom: 5px; }
+.req-label { flex: 1; font-size: 13px; }
+.req-editor { background: rgba(255,255,255,.018); border: 1px solid var(--border2); border-radius: 10px; padding: 12px; margin-top: 8px; }
+.term-override-block { background: rgba(212,168,67,.03); border: 1px solid rgba(212,168,67,.14); border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+.term-override-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.term-override-name { font-family: 'Playfair Display', serif; font-size: .95rem; font-weight: 600; color: var(--gold2); letter-spacing: .02em; }
+
+/* ════════════════════════════════════
+   THREAD TAGS
+════════════════════════════════════ */
+.tag-pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 10px; font-weight: 500; margin: 1px; letter-spacing: .02em; }
+
+/* ════════════════════════════════════
+   PROGRESS
+════════════════════════════════════ */
+.progress-wrap { background: rgba(255,255,255,.05); border-radius: 6px; height: 5px; margin-top: 10px; overflow: hidden; }
+.progress-bar  { height: 5px; border-radius: 6px; background: linear-gradient(90deg, var(--gold3), var(--gold2), var(--gold3)); box-shadow: 0 0 10px rgba(212,168,67,.35); }
+
+/* ════════════════════════════════════
+   MISC
+════════════════════════════════════ */
+.days-ok   { color: var(--dim); font-size: 12px; }
+.days-warn { color: #fbbf24; font-weight: 600; font-size: 12px; }
+.days-crit { color: #f87171; font-weight: 600; font-size: 12px; }
+
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+.dot-term     { background: var(--gold); box-shadow: 0 0 5px rgba(212,168,67,.4); }
+.dot-shutdown { background: #f87171; }
+.dot-current  { background: #34d399; box-shadow: 0 0 8px rgba(52,211,153,.6); }
+.dot-dim      { background: rgba(255,255,255,.08); }
+
+.filters { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+
+.clickable { cursor: pointer; transition: opacity .15s; }
+.clickable:hover { opacity: .72; }
+.text-dim { color: var(--dim); }
+.text-muted { color: var(--muted); }
+.text-sm  { font-size: 12px; }
+.text-xs  { font-size: 10px; }
+.mt-12 { margin-top: 12px; }
+.mt-16 { margin-top: 16px; }
+.empty-state { text-align: center; color: var(--dim); padding: 40px; font-size: 13px; font-style: italic; letter-spacing: .02em; }
+
+hr.divider { border: none; border-top: 1px solid var(--border2); margin: 16px 0; }
+
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(212,168,67,.18); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(212,168,67,.32); }
+
+@media (max-width: 640px) {
+  .grid-2,.grid-3,.grid-4 { grid-template-columns: 1fr; }
+  .form-grid-2,.form-grid-3 { grid-template-columns: 1fr; }
+  main { padding: 16px; }
+  .char-cards { grid-template-columns: repeat(auto-fill, minmax(148px,1fr)); }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="header-top">
+      <div class="header-logo">⚡ HP RPG Tracker</div>
+      <div class="header-actions">
+        <button class="btn btn-ghost btn-sm" onclick="exportData()">Export</button>
+        <button class="btn btn-ghost btn-sm" onclick="document.getElementById('import-file').click()">Import</button>
+        <input type="file" id="import-file" accept=".json" style="display:none" onchange="importData(event)">
+      </div>
+    </div>
+    <nav>
+      <button class="tab-btn active" onclick="showTab('dashboard')"  id="tab-dashboard">Dashboard</button>
+      <button class="tab-btn"        onclick="showTab('characters')" id="tab-characters">Characters</button>
+      <button class="tab-btn"        onclick="showTab('threads')"    id="tab-threads">Threads</button>
+      <button class="tab-btn"        onclick="showTab('terms')"      id="tab-terms">Terms</button>
+      <button class="tab-btn"        onclick="showTab('stats')"      id="tab-stats">Stats</button>
+    </nav>
+  </header>
+  <main>
+    <div id="page-dashboard"  class="page active"></div>
+    <div id="page-characters" class="page"></div>
+    <div id="page-threads"    class="page"></div>
+    <div id="page-terms"      class="page"></div>
+    <div id="page-stats"      class="page"></div>
+  </main>
+</div>
+<div id="modal-overlay" class="modal-overlay" onclick="handleOverlayClick(event)">
+  <div class="modal" id="modal-box">
+    <div class="modal-title" id="modal-title"></div>
+    <div id="modal-body"></div>
+    <div class="modal-footer" id="modal-footer"></div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  SEED DATA
+// ═══════════════════════════════════════════
+const SEED_TERMS = [
+  {id:166,name:"Year 166",start:"2024-01-06",end:"2024-02-23"},
+  {id:167,name:"Year 167",start:"2024-02-24",end:"2024-04-05"},
+  {id:168,name:"Year 168",start:"2024-04-06",end:"2024-05-17"},
+  {id:169,name:"Year 169",start:"2024-05-18",end:"2024-06-29"},
+  {id:170,name:"Year 170",start:"2024-07-06",end:"2024-08-16"},
+  {id:171,name:"Year 171",start:"2024-08-17",end:"2024-09-28"},
+  {id:172,name:"Year 172",start:"2024-10-05",end:"2024-11-15"},
+  {id:173,name:"Year 173",start:"2024-11-16",end:"2024-12-28"},
+  {id:174,name:"Year 174",start:"2025-01-04",end:"2025-02-14"},
+  {id:175,name:"Year 175",start:"2025-02-15",end:"2025-03-28"},
+  {id:176,name:"Year 176",start:"2025-04-05",end:"2025-05-16"},
+  {id:177,name:"Year 177",start:"2025-05-17",end:"2025-06-28"},
+  {id:178,name:"Year 178",start:"2025-07-05",end:"2025-08-15"},
+  {id:179,name:"Year 179",start:"2025-08-16",end:"2025-09-26"},
+  {id:180,name:"Year 180",start:"2025-10-04",end:"2025-11-14"},
+  {id:181,name:"Year 181",start:"2025-11-15",end:"2025-12-27"},
+  {id:183,name:"Year 183",start:"2026-02-14",end:"2026-03-28"},
+  {id:184,name:"Year 184",start:"2026-04-04",end:"2026-05-15"},
+  {id:185,name:"Year 185",start:"2026-05-16",end:"2026-06-26"},
+  {id:186,name:"Year 186",start:"2026-07-04",end:"2026-08-14"},
+  {id:187,name:"Year 187",start:"2026-08-15",end:"2026-09-25"},
+  {id:188,name:"Year 188",start:"2026-10-03",end:"2026-11-13"},
+  {id:189,name:"Year 189",start:"2026-11-14",end:"2026-12-25"},
+];
+const SEED_SHUTDOWNS = [
+  {id:"sd1", label:"Q2 2024 Shutdown",      start:"2024-06-30",end:"2024-07-05"},
+  {id:"sd2", label:"Q3 2024 Shutdown",      start:"2024-09-29",end:"2024-10-04"},
+  {id:"sd3", label:"Q4 2024 Shutdown",      start:"2024-12-29",end:"2025-01-03"},
+  {id:"sd4", label:"Q1 2025 Shutdown",      start:"2025-03-29",end:"2025-04-04"},
+  {id:"sd5", label:"Q2 2025 Shutdown",      start:"2025-06-29",end:"2025-07-04"},
+  {id:"sd6", label:"Q3 2025 Shutdown",      start:"2025-09-27",end:"2025-10-03"},
+  {id:"sd7", label:"Extended Break 2025-26",start:"2025-12-28",end:"2026-02-13"},
+  {id:"sd8", label:"Q1 2026 Shutdown",      start:"2026-03-29",end:"2026-04-03"},
+  {id:"sd9", label:"Q2 2026 Shutdown",      start:"2026-06-27",end:"2026-07-03"},
+  {id:"sd10",label:"Q3 2026 Shutdown",      start:"2026-09-26",end:"2026-10-02"},
+];
+const HOUSES   = ['Gryffindor','Slytherin','Hufflepuff','Ravenclaw','Other'];
+const STATUSES = ['active','inactive','deleted','deceased','future'];
+const THREAD_STATUSES = ['to_start','to_reply','waiting','closed','dropped'];
+const TAG_PALETTE = ['#8e44ad','#2471a3','#1e8449','#b7950b','#a93226','#117a65','#1a5276','#6e2fa0'];
+
+// ═══════════════════════════════════════════
+//  STORAGE & MIGRATION
+// ═══════════════════════════════════════════
+function loadDB() {
+  try {
+    const r = localStorage.getItem('hprpg_v1');
+    if (r) return JSON.parse(r);
+  } catch(e) {}
+  return {characters:[],threads:[],terms:[...SEED_TERMS],shutdowns:[...SEED_SHUTDOWNS]};
+}
+function saveDB() { localStorage.setItem('hprpg_v1', JSON.stringify(DB)); }
+
+let DB = loadDB();
+if (!DB.terms)      DB.terms      = [...SEED_TERMS];
+if (!DB.shutdowns)  DB.shutdowns  = [...SEED_SHUTDOWNS];
+if (!DB.characters) DB.characters = [];
+if (!DB.threads)    DB.threads    = [];
+
+// Migrate old requirement format
+DB.characters.forEach(c => {
+  if (c.requirements && !c.defaultRequirements) {
+    c.defaultRequirements = c.requirements;
+    delete c.requirements;
+  }
+  if (!c.defaultRequirements) c.defaultRequirements = [];
+  if (!c.termRequirements)    c.termRequirements    = {};
+  if (!c.color)               c.color               = '#c9a84c';
+  if (!c.accountType)         c.accountType         = 'registration';
+  if (c.isSpirit === undefined) c.isSpirit          = false;
+  if (!c.joinTermId)          c.joinTermId          = null;
+  if (c.graduationPostCount === undefined) c.graduationPostCount = null;
+  if (!c.lastCheckTermId)     c.lastCheckTermId     = null;
+  if (c.lastCheckPostCount === undefined)  c.lastCheckPostCount  = null;
+});
+DB.threads.forEach(t => {
+  if (!t.tags)   t.tags   = [];
+  if (!t.partner) t.partner = '';
+  // migrate old open/closed status
+  if (t.status === 'open')   t.status = 'to_reply';
+  if (!THREAD_STATUSES.includes(t.status)) t.status = 'waiting';
+});
+
+// ═══════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════
+const uid    = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const today  = () => new Date().toISOString().slice(0,10);
+const esc    = s => s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : '';
+const slugify = s => s.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
+const daysBetween = (a,b) => Math.round((new Date(b) - new Date(a)) / 86400000);
+
+function fmtDate(d) {
+  if (!d) return '';
+  const [y,m,day] = d.split('-');
+  return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m-1] + ' ' + +day + ', ' + y;
+}
+function fmtDateShort(d) {
+  if (!d) return '';
+  const [,m,day] = d.split('-');
+  return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m-1] + ' ' + +day;
+}
+function timeOnSite(dateStr) {
+  if (!dateStr) return null;
+  const d = daysBetween(dateStr, today());
+  if (d < 0) return null;
+  const y = Math.floor(d/365), mo = Math.floor((d%365)/30), dy = d%30;
+  if (y > 0)  return y + 'y ' + mo + 'm';
+  if (mo > 0) return mo + 'm ' + dy + 'd';
+  return d + 'd';
+}
+function nonShutdownDaysSince(dateStr) {
+  if (!dateStr) return null;
+  const t = today();
+  if (dateStr >= t) return 0;
+  let count = 0;
+  const cur = new Date(dateStr + 'T12:00:00');
+  const end = new Date(t       + 'T12:00:00');
+  cur.setDate(cur.getDate() + 1);
+  while (cur <= end) {
+    const d = cur.toISOString().slice(0,10);
+    if (!DB.shutdowns.some(s => d >= s.start && d <= s.end)) count++;
+    cur.setDate(cur.getDate() + 1);
+  }
+  return count;
+}
+function daysCls(n) { return n >= 28 ? 'days-crit' : n >= 21 ? 'days-warn' : 'days-ok'; }
+
+function tagColor(tag) {
+  let h = 0;
+  for (const c of tag) h = (h * 31 + c.charCodeAt(0)) & 0xffff;
+  return TAG_PALETTE[h % TAG_PALETTE.length];
+}
+function tagPill(tag) {
+  const c = tagColor(tag);
+  return `<span class="tag-pill" style="background:${c}22;color:${c};border:1px solid ${c}55">${esc(tag)}</span>`;
+}
+
+function getCurrentTerm()    { const t=today(); return DB.terms.find(x=>t>=x.start&&t<=x.end)||null; }
+function getCurrentShutdown(){ const t=today(); return DB.shutdowns.find(x=>t>=x.start&&t<=x.end)||null; }
+function getNextTerm()       { const t=today(); return DB.terms.filter(x=>x.start>t).sort((a,b)=>a.start.localeCompare(b.start))[0]||null; }
+function getNextShutdown()   { const t=today(); return DB.shutdowns.filter(x=>x.start>t).sort((a,b)=>a.start.localeCompare(b.start))[0]||null; }
+function getReqsForTerm(ch, termId) {
+  const key = String(termId);
+  if (ch.termRequirements && key in ch.termRequirements) return ch.termRequirements[key];
+  return ch.defaultRequirements || [];
+}
+function allTags() {
+  const set = new Set();
+  DB.threads.forEach(t => (t.tags||[]).forEach(g => set.add(g)));
+  return [...set].sort();
+}
+
+// ═══════════════════════════════════════════
+//  TABS
+// ═══════════════════════════════════════════
+function showTab(name) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+name).classList.add('active');
+  document.getElementById('tab-'+name).classList.add('active');
+  ({dashboard:renderDashboard,characters:renderCharacters,threads:renderThreads,terms:renderTerms,stats:renderStats})[name]?.();
+}
+
+// ═══════════════════════════════════════════
+//  DASHBOARD
+// ═══════════════════════════════════════════
+function renderDashboard() {
+  const el = document.getElementById('page-dashboard');
+  const t  = today();
+  const ct = getCurrentTerm(), cs = getCurrentShutdown();
+  const nt = getNextTerm(),    ns = getNextShutdown();
+
+  let banner = '';
+  if (cs) {
+    const left = daysBetween(t, cs.end);
+    banner = `<div class="alert alert-info" style="margin-bottom:16px">
+      <strong>${esc(cs.label)}</strong> — ends ${fmtDate(cs.end)} · <span>${left} day${left!==1?'s':''} remaining</span>
+    </div>`;
+  } else if (ct) {
+    const left=daysBetween(t,ct.end), total=daysBetween(ct.start,ct.end);
+    const pct=Math.min(100,Math.round((daysBetween(ct.start,t)/total)*100));
+    banner = `<div class="alert alert-info" style="margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span><strong style="color:var(--gold2)">${esc(ct.name)}</strong> &nbsp;${fmtDate(ct.start)} → ${fmtDate(ct.end)}</span>
+        <span class="text-dim text-sm">${left} day${left!==1?'s':''} left</span>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" style="width:${pct}%"></div></div>
+    </div>`;
+  } else {
+    banner = `<div class="alert alert-info" style="margin-bottom:8px">No active term today.</div>`;
+  }
+
+  let nextLine = '';
+  const nexts = [];
+  if (ns) nexts.push({label:ns.label, date:ns.start, gold:false});
+  if (nt) nexts.push({label:nt.name,  date:nt.start, gold:true});
+  nexts.sort((a,b)=>a.date.localeCompare(b.date));
+  if (nexts.length) {
+    const e=nexts[0], d=daysBetween(t,e.date);
+    nextLine=`<div class="text-sm text-dim" style="margin-bottom:16px">Next: <strong${e.gold?' style="color:var(--gold2)"':''}>${esc(e.label)}</strong> in ${d} day${d!==1?'s':''} (${fmtDate(e.date)})</div>`;
+  }
+
+  const activeChars = DB.characters.filter(c=>c.status==='active');
+  const ctThreads   = ct ? DB.threads.filter(th=>th.termId==ct.id) : [];
+  const ctPosts     = ctThreads.reduce((a,t)=>a+(t.postCount||0),0);
+  const openCount   = DB.threads.filter(t=>['to_start','to_reply','waiting'].includes(t.status)).length;
+
+  // Requirement warnings
+  let warnHtml = '';
+  if (ct) {
+    const warns = [];
+    for (const ch of activeChars) {
+      const reqs = getReqsForTerm(ch, ct.id);
+      for (const req of reqs) {
+        const done = ctThreads.filter(th=>th.characterId===ch.id&&th.requirementTag===req.tag).length;
+        if (done < (req.countPerTerm||1)) {
+          warns.push(`<div class="alert alert-warn">
+            <strong class="clickable" style="color:var(--text)" onclick="viewCharacter('${ch.id}')">${esc(ch.name)}</strong>
+            — ${esc(req.label)}: ${done}/${req.countPerTerm||1} this term
+          </div>`);
+        }
+      }
+    }
+    if (warns.length) warnHtml = `<div class="card"><span class="card-title">⚠ Requirement Warnings</span>${warns.join('')}</div>`;
+    else warnHtml = `<div class="alert alert-ok" style="margin-bottom:16px">✓ All tracked requirements fulfilled for ${esc(ct.name)}</div>`;
+  }
+
+  // Threads to drop
+  const toDrop = DB.threads.filter(th=>['to_reply','waiting'].includes(th.status)&&nonShutdownDaysSince(th.lastActivityDate)>=31);
+  let dropHtml = '';
+  if (toDrop.length) {
+    const rows = toDrop.map(th=>{
+      const ch=DB.characters.find(c=>c.id===th.characterId);
+      const days=nonShutdownDaysSince(th.lastActivityDate);
+      const col = ch?.color||'var(--gold)';
+      return `<div class="alert alert-warn" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <span style="border-left:3px solid ${col};padding-left:8px">
+          <strong class="clickable" style="color:var(--text)" onclick="viewCharacter('${ch?.id||''}')">${esc(ch?.name||'—')}</strong>
+          — ${esc(th.title)} <span class="days-crit">(${days}d inactive)</span>
+        </span>
+        <button class="btn btn-danger btn-sm" onclick="markDropped('${th.id}')">Mark Dropped</button>
+      </div>`;
+    }).join('');
+    dropHtml = `<div class="card"><span class="card-title">Should Be Dropped (≥31 days)</span>${rows}</div>`;
+  }
+
+  // Threads needing reply
+  const actionable = DB.threads.filter(t=>t.status==='to_reply'||t.status==='to_start');
+  const attRows = actionable.map(th=>{
+    const ch=DB.characters.find(c=>c.id===th.characterId);
+    const tm=DB.terms.find(x=>x.id==th.termId);
+    const days=nonShutdownDaysSince(th.lastActivityDate);
+    const col=ch?.color||'var(--dim)';
+    const daysTxt = days===null?'<span class="text-dim text-xs">—</span>'
+      :`<span class="${daysCls(days)} text-sm">${days}d</span>`;
+    return `<tr>
+      <td style="border-left:3px solid ${col};padding-left:10px">
+        <span class="clickable text-sm" onclick="viewCharacter('${esc(th.characterId||'')}')" style="color:${col}">${esc(ch?.name||'—')}</span>
+      </td>
+      <td class="text-sm">${esc(th.title)}${th.url?` <a href="${esc(th.url)}" target="_blank" class="text-xs">↗</a>`:''}</td>
+      <td class="text-dim text-xs">${esc(tm?.name||'—')}</td>
+      <td class="text-dim text-xs">${esc(th.partner||'—')}</td>
+      <td><span class="badge badge-${th.status}">${th.status.replace('_',' ')}</span></td>
+      <td>${daysTxt}</td>
+      <td>
+        <button class="btn btn-ghost btn-xs" onclick="logPost('${th.id}')">+ Post</button>
+        <button class="btn btn-ghost btn-xs" onclick="editThread('${th.id}')">Edit</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  const attCard = `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <span class="card-title" style="margin-bottom:0">Threads Needing Your Reply</span>
+      <span class="text-dim text-xs">${actionable.length} thread${actionable.length!==1?'s':''}</span>
+    </div>
+    ${actionable.length ? `<div class="table-wrap"><table>
+      <thead><tr><th>Character</th><th>Thread</th><th>Term</th><th>With</th><th>Status</th><th>Days</th><th></th></tr></thead>
+      <tbody>${attRows}</tbody></table></div>`
+    : '<div class="empty-state" style="padding:16px">No threads waiting on you.</div>'}
+  </div>`;
+
+  // Recent threads
+  const recent = [...DB.threads].sort((a,b)=>(b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||'')).slice(0,6);
+  const recRows = recent.map(th=>{
+    const ch=DB.characters.find(c=>c.id===th.characterId);
+    const tm=DB.terms.find(x=>x.id==th.termId);
+    const col=ch?.color||'var(--dim)';
+    return `<tr>
+      <td style="border-left:3px solid ${col}; padding-left:10px">
+        <span class="clickable text-sm" onclick="viewCharacter('${esc(th.characterId||'')}')" style="color:${col}">${esc(ch?.name||'—')}</span>
+      </td>
+      <td class="text-sm">${esc(th.title)}</td>
+      <td class="text-dim text-xs">${esc(tm?.name||'—')}</td>
+      <td style="text-align:center">${th.postCount||0}</td>
+      <td style="text-align:center">${th.wordCount?th.wordCount.toLocaleString():0}</td>
+      <td><span class="badge badge-${th.status}">${th.status.replace('_',' ')}</span></td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML = banner + nextLine +
+    `<div class="grid-4" style="margin-bottom:16px">
+      <div class="card stat-box"><div class="stat-val">${activeChars.length}</div><div class="stat-lbl">Active Characters</div></div>
+      <div class="card stat-box"><div class="stat-val">${ctThreads.length}</div><div class="stat-lbl">Threads This Term</div></div>
+      <div class="card stat-box"><div class="stat-val">${ctPosts}</div><div class="stat-lbl">Posts This Term</div></div>
+      <div class="card stat-box"><div class="stat-val">${openCount}</div><div class="stat-lbl">Active Threads</div></div>
+    </div>` +
+    dropHtml + warnHtml + attCard +
+    `<div class="card"><span class="card-title">Recently Updated</span>
+      ${recent.length ? `<div class="table-wrap"><table>
+        <thead><tr><th>Character</th><th>Thread</th><th>Term</th><th style="text-align:center">Posts</th><th style="text-align:center">Words</th><th>Status</th></tr></thead>
+        <tbody>${recRows}</tbody></table></div>`
+      : '<div class="empty-state">No threads yet.</div>'}
+    </div>`;
+}
+
+// ═══════════════════════════════════════════
+//  CHARACTERS
+// ═══════════════════════════════════════════
+function charAvatar(ch, size=56) {
+  const col = ch.color||'#c9a84c';
+  const init = (ch.name||'?').slice(0,2).toUpperCase();
+  const bgDark = col + '33';
+  if (ch.avatarUrl) {
+    return `<div class="char-avatar-wrap" style="width:${size}px;height:${size}px;border-color:${col}">
+      <img src="${esc(ch.avatarUrl)}" onerror="this.style.display='none';this.nextSibling.style.display='flex'" alt="">
+      <div class="char-avatar-init" style="display:none;background:${bgDark};color:${col};font-size:${size*.36}px">${init}</div>
+    </div>`;
+  }
+  return `<div class="char-avatar-wrap" style="width:${size}px;height:${size}px;border-color:${col}">
+    <div class="char-avatar-init" style="background:${bgDark};color:${col};font-size:${size*.36}px">${init}</div>
+  </div>`;
+}
+
+function renderCharacters() {
+  const el = document.getElementById('page-characters');
+  const cards = DB.characters.map(ch=>{
+    const threads = DB.threads.filter(t=>t.characterId===ch.id);
+    const posts   = threads.reduce((a,t)=>a+(t.postCount||0),0);
+    const age     = timeOnSite(ch.registrationDate);
+    const col     = ch.color||'#c9a84c';
+    const houseKey = ch.house ? `hb-${ch.house}` : 'hb-Other';
+    const needReply = threads.filter(t=>t.status==='to_reply'||t.status==='to_start').length;
+    return `<div class="char-card" onclick="viewCharacter('${ch.id}')">
+      <div class="char-stripe" style="background:${col}"></div>
+      <div class="char-card-body">
+        ${charAvatar(ch, 56)}
+        <div class="char-card-name" style="color:${col}">${esc(ch.name)}</div>
+        <div class="char-card-meta">
+          ${ch.house ? `<span class="house-badge ${houseKey}">${esc(ch.house)}</span>` : ''}
+          <span class="badge badge-${ch.status}">${ch.status}</span>
+        </div>
+        <div class="char-card-stats">
+          ${ch.work ? `<div>${esc(ch.work)}</div>` : ''}
+          ${age ? `<div>${age} on site</div>` : ''}
+          <div>${threads.length} threads · ${(ch.startPostCount||0)+posts} posts</div>
+          ${needReply ? `<div style="color:#e8964a;font-weight:600">${needReply} need${needReply===1?'s':''} reply</div>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="section-header">
+      <span class="section-title">Characters</span>
+      <button class="btn btn-primary" onclick="addCharacter()">+ Add Character</button>
+    </div>
+    ${DB.characters.length ? `<div class="char-cards">${cards}</div>` : '<div class="empty-state">No characters yet.</div>'}`;
+}
+
+function viewCharacter(id) {
+  const ch = DB.characters.find(c=>c.id===id);
+  if (!ch) return;
+  const ct = getCurrentTerm();
+  const threads = DB.threads.filter(t=>t.characterId===id);
+  const totalPosts = threads.reduce((a,t)=>a+(t.postCount||0),0);
+  const totalWords = threads.reduce((a,t)=>a+(t.wordCount||0),0);
+  const col = ch.color||'#c9a84c';
+  const age = timeOnSite(ch.registrationDate);
+
+  let reqHtml = '';
+  if (ct) {
+    const reqs = getReqsForTerm(ch, ct.id);
+    if (reqs.length) {
+      const ctTh = threads.filter(t=>t.termId==ct.id);
+      reqHtml = `<div class="mt-12"><span class="card-title">Requirements — ${esc(ct.name)}</span>` +
+        reqs.map(req=>{
+          const done=ctTh.filter(t=>t.requirementTag===req.tag).length;
+          const ok=done>=(req.countPerTerm||1);
+          return `<div class="req-item">
+            <span class="req-tag ${ok?'req-ok':'req-miss'}">${ok?'✓':'✗'}</span>
+            <span class="req-label">${esc(req.label)}</span>
+            <span class="text-dim text-sm">${done}/${req.countPerTerm||1}</span>
+          </div>`;
+        }).join('') + '</div>';
+    }
+  }
+
+  const recent = [...threads].sort((a,b)=>(b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||'')).slice(0,15);
+  const tRows = recent.map(th=>{
+    const tm=DB.terms.find(x=>x.id==th.termId);
+    const days=nonShutdownDaysSince(th.lastActivityDate);
+    const daysTxt=days===null?'—':`<span class="${daysCls(days)}">${days}d</span>`;
+    const tagHtml=(th.tags||[]).map(g=>tagPill(g)).join('');
+    return `<tr>
+      <td>
+        <div class="text-sm">${esc(th.title)}${th.url?` <a href="${esc(th.url)}" target="_blank" class="text-xs">↗</a>`:''}</div>
+        ${th.partner?`<div class="text-xs text-dim">with ${esc(th.partner)}</div>`:''}
+        ${tagHtml?`<div style="margin-top:2px">${tagHtml}</div>`:''}
+      </td>
+      <td class="text-dim text-xs">${esc(tm?.name||'—')}</td>
+      <td style="text-align:center">${th.postCount||0}</td>
+      <td style="text-align:center">${th.wordCount?th.wordCount.toLocaleString():0}</td>
+      <td>${th.requirementTag?`<span class="req-tag">${esc(th.requirementTag)}</span>`:'<span class="text-dim">—</span>'}</td>
+      <td><span class="badge badge-${th.status}">${th.status.replace('_',' ')}</span></td>
+      <td>${daysTxt}</td>
+    </tr>`;
+  }).join('');
+
+  const houseKey = ch.house ? `hb-${ch.house}` : 'hb-Other';
+  openModal(ch.name, `
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:16px">
+      ${charAvatar(ch,64)}
+      <div>
+        <div style="font-size:1.1rem;font-weight:600;color:${col};margin-bottom:6px">${esc(ch.name)}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${ch.house?`<span class="house-badge ${houseKey}">${esc(ch.house)}</span>`:''}
+          <span class="badge badge-${ch.status}">${ch.status}</span>
+        </div>
+      </div>
+    </div>
+    <div class="grid-2" style="font-size:13px;margin-bottom:12px;gap:8px">
+      <div><span class="text-dim">Work:</span> ${esc(ch.work||'—')}</div>
+      <div><span class="text-dim">Face claim:</span> ${esc(ch.faceClaim||'—')}</div>
+      <div><span class="text-dim">Registered:</span> ${fmtDate(ch.registrationDate)||'—'}</div>
+      <div><span class="text-dim">On site:</span> ${age||'—'}</div>
+      <div><span class="text-dim">Pre-tracking posts:</span> ${ch.startPostCount||0}</div>
+      <div><span class="text-dim">Tracked posts:</span> ${totalPosts}</div>
+    </div>
+    ${ch.importantInfo?`<div style="padding:9px 12px;background:var(--bg);border-radius:8px;font-size:13px;color:var(--dim);margin-bottom:12px;white-space:pre-wrap">${esc(ch.importantInfo)}</div>`:''}
+    <div class="grid-3" style="gap:8px;margin-bottom:4px">
+      <div class="stat-box" style="background:var(--bg);padding:10px;border-radius:8px"><div class="stat-val" style="font-size:1.4rem">${threads.length}</div><div class="stat-lbl">Threads</div></div>
+      <div class="stat-box" style="background:var(--bg);padding:10px;border-radius:8px"><div class="stat-val" style="font-size:1.4rem">${(ch.startPostCount||0)+totalPosts}</div><div class="stat-lbl">Total Posts</div></div>
+      <div class="stat-box" style="background:var(--bg);padding:10px;border-radius:8px"><div class="stat-val" style="font-size:1.4rem">${totalWords.toLocaleString()}</div><div class="stat-lbl">Words</div></div>
+    </div>
+    ${reqHtml}
+    <div class="mt-12"><span class="card-title">Recent Threads</span>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Thread</th><th>Term</th><th style="text-align:center">Posts</th><th style="text-align:center">Words</th><th>Req</th><th>Status</th><th>Days</th></tr></thead>
+        <tbody>${tRows||'<tr><td colspan="7" class="empty-state">No threads.</td></tr>'}</tbody>
+      </table></div>
+    </div>`,
+    [{label:'Edit',cls:'btn-ghost',action:`closeModal();editCharacter('${id}')`},
+     {label:'Add Thread',cls:'btn-primary',action:`closeModal();showTab('threads');addThread('${id}')`},
+     {label:'Close',cls:'btn-ghost',action:'closeModal()'}],
+    true);
+}
+
+// ── Character form state ──
+let _editCharId=null, _tempDefaultReqs=[], _tempTermReqs={};
+
+function charFormHtml(ch) {
+  const defReqRows = _tempDefaultReqs.map((r,i)=>`
+    <div class="req-item">
+      <span class="req-tag">${esc(r.label)}</span>
+      <span class="text-dim text-xs" style="flex:1">${esc(r.tag)} ×${r.countPerTerm||1}/term</span>
+      <button type="button" class="btn btn-danger btn-xs" onclick="removeDefaultReq(${i})">✕</button>
+    </div>`).join('');
+
+  const termOverrideHtml = Object.entries(_tempTermReqs).map(([tid,reqs])=>{
+    const tm = DB.terms.find(t=>String(t.id)===tid);
+    const reqRows = reqs.map((r,i)=>`
+      <div class="req-item">
+        <span class="req-tag">${esc(r.label)}</span>
+        <span class="text-dim text-xs" style="flex:1">${esc(r.tag)} ×${r.countPerTerm||1}/term</span>
+        <button type="button" class="btn btn-danger btn-xs" onclick="removeTermReq('${tid}',${i})">✕</button>
+      </div>`).join('');
+    return `<div class="term-override-block">
+      <div class="term-override-hdr">
+        <span class="term-override-name">${esc(tm?.name||'Term '+tid)}</span>
+        <button type="button" class="btn btn-danger btn-xs" onclick="removeTermOverride('${tid}')">Remove override</button>
+      </div>
+      <div id="tro-list-${tid}">${reqRows||'<div class="text-dim text-xs" style="padding:4px">No requirements (empty = none this term)</div>'}</div>
+      <div class="req-editor" style="margin-top:6px">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <input id="tro-label-${tid}" placeholder="Requirement label" class="finput" style="flex:1;min-width:120px;font-size:12px;padding:5px 8px">
+          <input id="tro-count-${tid}" type="number" min="1" value="1" class="finput" style="width:52px;font-size:12px;padding:5px 8px" title="Per term">
+          <button type="button" class="btn btn-ghost btn-xs" onclick="addTermReq('${tid}')">+ Add</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const usedTermIds = new Set(Object.keys(_tempTermReqs));
+  const availableTerms = DB.terms.filter(t=>!usedTermIds.has(String(t.id)));
+
+  return `<form id="char-form" onsubmit="return false">
+    <div class="form-grid-2">
+      <div class="form-row"><label>Name *</label><input class="finput" name="name" value="${esc(ch?.name||'')}" required></div>
+      <div class="form-row"><label>House</label>
+        <select class="finput" name="house"><option value="">— none —</option>
+          ${HOUSES.map(h=>`<option value="${h}"${ch?.house===h?' selected':''}>${h}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="form-grid-3">
+      <div class="form-row"><label>Status</label>
+        <select class="finput" name="status">
+          ${STATUSES.map(s=>`<option value="${s}"${(ch?ch.status===s:s==='active')?' selected':''}>${s}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-row"><label>Account Type</label>
+        <select class="finput" name="accountType">
+          <option value="registration"${(ch?.accountType||'registration')==='registration'?' selected':''}>Registration</option>
+          <option value="child"${ch?.accountType==='child'?' selected':''}>Child Account</option>
+          <option value="adult"${ch?.accountType==='adult'?' selected':''}>Adult Account</option>
+        </select>
+      </div>
+      <div class="form-row"><label>Character Colour</label><input type="color" class="finput" name="color" value="${ch?.color||'#c9a84c'}"></div>
+    </div>
+    <div class="form-grid-3">
+      <div class="form-row"><label>Registration Date</label><input type="date" class="finput" name="registrationDate" value="${ch?.registrationDate||''}"></div>
+      <div class="form-row" style="display:flex;align-items:flex-end;padding-bottom:2px">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;text-transform:none;font-size:13px;letter-spacing:0">
+          <input type="checkbox" name="isSpirit" style="width:16px;height:16px;accent-color:var(--gold)" ${ch?.isSpirit?' checked':''}>
+          Spirit Character
+        </label>
+      </div>
+      <div></div>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-row"><label>Work / Job</label><input class="finput" name="work" value="${esc(ch?.work||'')}"></div>
+      <div class="form-row"><label>Face Claim</label><input class="finput" name="faceClaim" value="${esc(ch?.faceClaim||'')}"></div>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-row"><label>Pre-tracking Post Count</label><input type="number" class="finput" name="startPostCount" min="0" value="${ch?.startPostCount||0}"></div>
+      <div class="form-row"><label>Avatar URL</label><input class="finput" name="avatarUrl" placeholder="https://…" value="${esc(ch?.avatarUrl||'')}"></div>
+    </div>
+    <div class="form-row"><label>Important Info (partners, abilities, children…)</label>
+      <textarea class="finput" name="importantInfo">${esc(ch?.importantInfo||'')}</textarea>
+    </div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+    <div class="card-title">Eligibility Data</div>
+    <div class="text-xs text-dim" style="margin-bottom:10px">Used for the perk eligibility calculator. Students calculate from join term; adults from last check, graduation, or creation.</div>
+    <div class="form-grid-2">
+      <div class="form-row"><label>Join Term</label>
+        <select class="finput" name="joinTermId">
+          <option value="">— unknown —</option>
+          ${[...DB.terms].sort((a,b)=>a.id-b.id).map(t=>`<option value="${t.id}"${String(ch?.joinTermId)===String(t.id)?' selected':''}>${esc(t.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-row"><label>Graduation Post Count <span class="text-dim">(end of 7th Hogwarts term)</span></label>
+        <input type="number" class="finput" name="graduationPostCount" min="0" value="${ch?.graduationPostCount??''}" placeholder="leave blank if student">
+      </div>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-row"><label>Last Adult Check Term <span class="text-dim">(optional)</span></label>
+        <select class="finput" name="lastCheckTermId">
+          <option value="">— none —</option>
+          ${[...DB.terms].sort((a,b)=>b.id-a.id).map(t=>`<option value="${t.id}"${String(ch?.lastCheckTermId)===String(t.id)?' selected':''}>${esc(t.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-row"><label>Post Count at Last Adult Check</label>
+        <input type="number" class="finput" name="lastCheckPostCount" min="0" value="${ch?.lastCheckPostCount??''}" placeholder="leave blank if none">
+      </div>
+    </div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
+    <div class="card-title">Default Requirements</div>
+    <div id="def-req-list">${defReqRows||'<div class="text-dim text-xs" style="padding:4px">None — add below.</div>'}</div>
+    <div class="req-editor">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <input id="new-def-label" placeholder="Label (e.g. Work Report)" class="finput" style="flex:1;min-width:130px;font-size:12px;padding:5px 8px">
+        <input id="new-def-count" type="number" min="1" value="1" class="finput" style="width:52px;font-size:12px;padding:5px 8px" title="Per term">
+        <button type="button" class="btn btn-ghost btn-xs" onclick="addDefaultReq()">+ Add</button>
+      </div>
+    </div>
+    <div style="margin-top:14px">
+      <div class="card-title">Per-Term Overrides</div>
+      <div id="term-overrides">${termOverrideHtml||'<div class="text-dim text-xs" style="padding:4px 0 8px">None — default requirements apply to all terms.</div>'}</div>
+      ${availableTerms.length ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <select id="term-override-picker" class="finput" style="flex:1;max-width:200px;font-size:12px;padding:5px 8px">
+          ${availableTerms.sort((a,b)=>b.id-a.id).map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}
+        </select>
+        <button type="button" class="btn btn-ghost btn-xs" onclick="addTermOverride()">+ Override this term</button>
+      </div>` : '<div class="text-dim text-xs">All terms overridden.</div>'}
+    </div>
+  </form>`;
+}
+
+function addCharacter() {
+  _editCharId=null; _tempDefaultReqs=[]; _tempTermReqs={};
+  openModal('Add Character', charFormHtml(null),
+    [{label:'Save',cls:'btn-primary',action:'saveCharacter()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}], true);
+}
+function editCharacter(id) {
+  const ch=DB.characters.find(c=>c.id===id); if (!ch) return;
+  _editCharId=id;
+  _tempDefaultReqs=JSON.parse(JSON.stringify(ch.defaultRequirements||[]));
+  _tempTermReqs=JSON.parse(JSON.stringify(ch.termRequirements||{}));
+  openModal('Edit Character', charFormHtml(ch),
+    [{label:'Save',cls:'btn-primary',action:'saveCharacter()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}], true);
+}
+
+function addDefaultReq() {
+  const label=document.getElementById('new-def-label').value.trim(); if (!label) return;
+  const count=parseInt(document.getElementById('new-def-count').value)||1;
+  _tempDefaultReqs.push({id:uid(),label,tag:slugify(label),countPerTerm:count});
+  _refreshDefReqs(); document.getElementById('new-def-label').value='';
+}
+function removeDefaultReq(i) { _tempDefaultReqs.splice(i,1); _refreshDefReqs(); }
+function _refreshDefReqs() {
+  const el=document.getElementById('def-req-list'); if (!el) return;
+  el.innerHTML=_tempDefaultReqs.length
+    ? _tempDefaultReqs.map((r,i)=>`<div class="req-item">
+        <span class="req-tag">${esc(r.label)}</span>
+        <span class="text-dim text-xs" style="flex:1">${esc(r.tag)} ×${r.countPerTerm||1}/term</span>
+        <button type="button" class="btn btn-danger btn-xs" onclick="removeDefaultReq(${i})">✕</button>
+      </div>`).join('')
+    : '<div class="text-dim text-xs" style="padding:4px">None.</div>';
+}
+
+function addTermOverride() {
+  const sel=document.getElementById('term-override-picker'); if (!sel) return;
+  const tid=sel.value; if (!tid) return;
+  _tempTermReqs[tid]=[]; _refreshTermOverrides();
+}
+function removeTermOverride(tid) { delete _tempTermReqs[tid]; _refreshTermOverrides(); }
+function addTermReq(tid) {
+  const label=document.getElementById('tro-label-'+tid)?.value.trim(); if (!label) return;
+  const count=parseInt(document.getElementById('tro-count-'+tid)?.value)||1;
+  if (!_tempTermReqs[tid]) _tempTermReqs[tid]=[];
+  _tempTermReqs[tid].push({id:uid(),label,tag:slugify(label),countPerTerm:count});
+  _refreshTermReqList(tid);
+  document.getElementById('tro-label-'+tid).value='';
+}
+function removeTermReq(tid,i) { _tempTermReqs[tid].splice(i,1); _refreshTermReqList(tid); }
+function _refreshTermReqList(tid) {
+  const el=document.getElementById('tro-list-'+tid); if (!el) return;
+  const reqs=_tempTermReqs[tid]||[];
+  el.innerHTML=reqs.length
+    ? reqs.map((r,i)=>`<div class="req-item">
+        <span class="req-tag">${esc(r.label)}</span>
+        <span class="text-dim text-xs" style="flex:1">${esc(r.tag)} ×${r.countPerTerm||1}/term</span>
+        <button type="button" class="btn btn-danger btn-xs" onclick="removeTermReq('${tid}',${i})">✕</button>
+      </div>`).join('')
+    : '<div class="text-dim text-xs" style="padding:4px">No requirements (empty = none this term)</div>';
+}
+function _refreshTermOverrides() {
+  // Full re-render of the overrides section
+  const ch = _editCharId ? DB.characters.find(c=>c.id===_editCharId) : null;
+  const el = document.getElementById('char-form');
+  if (!el) return;
+  // Re-open modal with fresh form to regenerate term-override HTML
+  openModal(_editCharId?'Edit Character':'Add Character', charFormHtml(ch),
+    [{label:'Save',cls:'btn-primary',action:'saveCharacter()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}], true);
+}
+
+function saveCharacter() {
+  const form=document.getElementById('char-form');
+  const name=form.querySelector('[name=name]').value.trim();
+  if (!name) { alert('Name is required.'); return; }
+  const data = {
+    name,
+    house:             form.querySelector('[name=house]').value,
+    status:            form.querySelector('[name=status]').value,
+    accountType:       form.querySelector('[name=accountType]').value,
+    isSpirit:          form.querySelector('[name=isSpirit]').checked,
+    registrationDate:  form.querySelector('[name=registrationDate]').value,
+    color:             form.querySelector('[name=color]').value,
+    work:              form.querySelector('[name=work]').value.trim(),
+    faceClaim:         form.querySelector('[name=faceClaim]').value.trim(),
+    startPostCount:    parseInt(form.querySelector('[name=startPostCount]').value)||0,
+    avatarUrl:         form.querySelector('[name=avatarUrl]').value.trim(),
+    importantInfo:     form.querySelector('[name=importantInfo]').value.trim(),
+    joinTermId:          parseInt(form.querySelector('[name=joinTermId]').value)||null,
+    graduationPostCount: form.querySelector('[name=graduationPostCount]').value!=='' ? parseInt(form.querySelector('[name=graduationPostCount]').value) : null,
+    lastCheckTermId:     parseInt(form.querySelector('[name=lastCheckTermId]').value)||null,
+    lastCheckPostCount:  form.querySelector('[name=lastCheckPostCount]').value!=='' ? parseInt(form.querySelector('[name=lastCheckPostCount]').value) : null,
+    defaultRequirements: JSON.parse(JSON.stringify(_tempDefaultReqs)),
+    termRequirements:    JSON.parse(JSON.stringify(_tempTermReqs)),
+  };
+  if (_editCharId) {
+    const i=DB.characters.findIndex(c=>c.id===_editCharId);
+    DB.characters[i]={...DB.characters[i],...data};
+  } else {
+    DB.characters.push({id:uid(),...data});
+  }
+  saveDB(); closeModal(); renderCharacters();
+}
+function deleteCharacter(id) {
+  if (!confirm('Delete this character? Threads remain.')) return;
+  DB.characters=DB.characters.filter(c=>c.id!==id);
+  saveDB(); renderCharacters();
+}
+
+// ═══════════════════════════════════════════
+//  THREADS
+// ═══════════════════════════════════════════
+function renderThreads() {
+  const el=document.getElementById('page-threads');
+  const fc=document.getElementById('thr-fc')?.value||'';
+  const ft=document.getElementById('thr-ft')?.value||'';
+  const fs=document.getElementById('thr-fs')?.value||'';
+  const fg=document.getElementById('thr-fg')?.value||'';
+  const fq=document.getElementById('thr-fq')?.value?.toLowerCase()||'';
+
+  let list=DB.threads;
+  if (fc) list=list.filter(t=>t.characterId===fc);
+  if (ft) list=list.filter(t=>String(t.termId)===ft);
+  if (fs) list=list.filter(t=>t.status===fs);
+  if (fg) list=list.filter(t=>(t.tags||[]).includes(fg));
+  if (fq) list=list.filter(t=>t.title.toLowerCase().includes(fq)||(t.partner||'').toLowerCase().includes(fq)||(t.tags||[]).join(' ').toLowerCase().includes(fq));
+  list=[...list].sort((a,b)=>(b.updatedAt||b.createdAt||'').localeCompare(a.updatedAt||a.createdAt||''));
+
+  const totalPosts=list.reduce((a,t)=>a+(t.postCount||0),0);
+  const totalWords=list.reduce((a,t)=>a+(t.wordCount||0),0);
+
+  const charOpts=DB.characters.map(c=>`<option value="${c.id}"${c.id===fc?' selected':''}>${esc(c.name)}</option>`).join('');
+  const termOpts=[...DB.terms].sort((a,b)=>b.id-a.id).map(t=>`<option value="${t.id}"${String(t.id)===ft?' selected':''}>${esc(t.name)}</option>`).join('');
+  const tagOpts=allTags().map(g=>`<option value="${g}"${g===fg?' selected':''}>${esc(g)}</option>`).join('');
+
+  const rows=list.map(th=>{
+    const ch=DB.characters.find(c=>c.id===th.characterId);
+    const tm=DB.terms.find(x=>x.id==th.termId);
+    const col=ch?.color||'var(--dim)';
+    const days=(['to_reply','waiting'].includes(th.status))?nonShutdownDaysSince(th.lastActivityDate):null;
+    const daysTxt=days===null?'<span class="text-dim">—</span>':`<span class="${daysCls(days)}">${days}d${days>=31?' ⚠':''}</span>`;
+    const tagHtml=(th.tags||[]).map(g=>tagPill(g)).join('');
+    return `<tr>
+      <td style="border-left:3px solid ${col};padding-left:10px">
+        <span class="clickable text-sm" onclick="viewCharacter('${esc(th.characterId||'')}')" style="color:${col}">${esc(ch?.name||'—')}</span>
+      </td>
+      <td>
+        <div class="text-sm">${esc(th.title)}${th.url?` <a href="${esc(th.url)}" target="_blank" class="text-xs">↗</a>`:''}</div>
+        ${th.partner?`<div class="text-xs text-dim">with ${esc(th.partner)}</div>`:''}
+        ${tagHtml?`<div>${tagHtml}</div>`:''}
+      </td>
+      <td class="text-dim text-xs">${esc(tm?.name||'—')}</td>
+      <td style="text-align:center">${th.postCount||0}</td>
+      <td style="text-align:center">${th.wordCount?th.wordCount.toLocaleString():0}</td>
+      <td>${th.requirementTag?`<span class="req-tag">${esc(th.requirementTag)}</span>`:'<span class="text-dim">—</span>'}</td>
+      <td><span class="badge badge-${th.status}">${th.status.replace('_',' ')}</span></td>
+      <td style="text-align:center">${daysTxt}</td>
+      <td>
+        <button class="btn btn-ghost btn-xs" onclick="logPost('${th.id}')">+Post</button>
+        <button class="btn btn-ghost btn-xs" onclick="editThread('${th.id}')">Edit</button>
+        <button class="btn btn-danger btn-xs" onclick="deleteThread('${th.id}')">Del</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML=`
+    <div class="section-header">
+      <span class="section-title">Threads</span>
+      <button class="btn btn-primary" onclick="addThread()">+ Log Thread</button>
+    </div>
+    <div class="card">
+      <div class="filters">
+        <select id="thr-fc" class="finput" style="font-size:12px;padding:5px 8px" onchange="renderThreads()"><option value="">All Characters</option>${charOpts}</select>
+        <select id="thr-ft" class="finput" style="font-size:12px;padding:5px 8px" onchange="renderThreads()"><option value="">All Terms</option>${termOpts}</select>
+        <select id="thr-fs" class="finput" style="font-size:12px;padding:5px 8px" onchange="renderThreads()">
+          <option value="">All Statuses</option>
+          ${THREAD_STATUSES.map(s=>`<option value="${s}"${s===fs?' selected':''}>${s.replace('_',' ')}</option>`).join('')}
+        </select>
+        <select id="thr-fg" class="finput" style="font-size:12px;padding:5px 8px" onchange="renderThreads()"><option value="">All Tags</option>${tagOpts}</select>
+        <input id="thr-fq" class="finput" style="font-size:12px;padding:5px 8px;width:160px" placeholder="Search…" value="${esc(fq)}" oninput="renderThreads()">
+        <span class="text-dim text-xs">${list.length} threads · ${totalPosts} posts · ${totalWords.toLocaleString()} words</span>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Character</th><th>Thread / Tags</th><th>Term</th><th style="text-align:center">Posts</th><th style="text-align:center">Words</th><th>Req</th><th>Status</th><th style="text-align:center">Days</th><th>Actions</th></tr></thead>
+        <tbody>${rows||'<tr><td colspan="9" class="empty-state">No threads match.</td></tr>'}</tbody>
+      </table></div>
+    </div>`;
+}
+
+function threadFormHtml(th) {
+  const charId=th?.characterId||'';
+  const ch=charId?DB.characters.find(c=>c.id===charId):null;
+  const reqs=ch?.defaultRequirements||[];
+  const ctId=getCurrentTerm()?.id;
+  const termVal=th?String(th.termId||''):(ctId?String(ctId):'');
+  const tagVal=(th?.tags||[]).join(', ');
+  const reqOpts=reqs.map(r=>`<option value="${esc(r.tag)}"${th?.requirementTag===r.tag?' selected':''}>${esc(r.label)}</option>`).join('');
+  const termOpts=[...DB.terms].sort((a,b)=>b.id-a.id).map(t=>`<option value="${t.id}"${String(t.id)===termVal?' selected':''}>${esc(t.name)}</option>`).join('');
+
+  return `<form id="thread-form" onsubmit="return false">
+    <div class="form-row"><label>Character *</label>
+      <select class="finput" name="characterId" id="thr-char-sel" onchange="updateThrReqOpts(this.value)" required>
+        <option value="">— select —</option>
+        ${DB.characters.map(c=>`<option value="${c.id}"${c.id===charId?' selected':''}>${esc(c.name)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-row"><label>Thread Title *</label><input class="finput" name="title" value="${esc(th?.title||'')}" required></div>
+    <div class="form-grid-2">
+      <div class="form-row"><label>Thread Partner / With</label><input class="finput" name="partner" value="${esc(th?.partner||'')}" placeholder="Character or player name"></div>
+      <div class="form-row"><label>URL (optional)</label><input class="finput" name="url" type="url" value="${esc(th?.url||'')}"></div>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-row"><label>Term</label>
+        <select class="finput" name="termId"><option value="">— none —</option>${termOpts}</select>
+      </div>
+      <div class="form-row"><label>Status</label>
+        <select class="finput" name="status">
+          ${THREAD_STATUSES.map(s=>`<option value="${s}"${(th?th.status===s:s==='to_start')?' selected':''}>${s.replace('_',' ')}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-row"><label>My Post Count</label><input type="number" class="finput" name="postCount" min="0" value="${th?.postCount||0}"></div>
+      <div class="form-row"><label>Word Count</label><input type="number" class="finput" name="wordCount" min="0" value="${th?.wordCount||0}"></div>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-row"><label>Requirement Tag</label>
+        <select class="finput" name="requirementTag" id="thr-req-sel">
+          <option value="">— none —</option>${reqOpts}
+        </select>
+      </div>
+      <div class="form-row"><label>Last Activity Date</label>
+        <input type="date" class="finput" name="lastActivityDate" value="${th?.lastActivityDate||''}">
+      </div>
+    </div>
+    <div class="form-row"><label>Tags (comma-separated)</label>
+      <input class="finput" name="tags" value="${esc(tagVal)}" placeholder="canon, fluff, au, angst…">
+    </div>
+    <div class="form-row"><label>Notes</label><textarea class="finput" name="notes">${esc(th?.notes||'')}</textarea></div>
+  </form>`;
+}
+
+function updateThrReqOpts(charId) {
+  const ch=DB.characters.find(c=>c.id===charId);
+  const reqs=ch?.defaultRequirements||[];
+  const sel=document.getElementById('thr-req-sel'); if (!sel) return;
+  sel.innerHTML='<option value="">— none —</option>'+reqs.map(r=>`<option value="${esc(r.tag)}">${esc(r.label)}</option>`).join('');
+}
+
+let _editThreadId=null;
+function addThread(preCharId) {
+  _editThreadId=null;
+  openModal('Log Thread', threadFormHtml(preCharId?{characterId:preCharId}:null),
+    [{label:'Save',cls:'btn-primary',action:'saveThread()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}]);
+}
+function editThread(id) {
+  const th=DB.threads.find(t=>t.id===id); if (!th) return;
+  _editThreadId=id;
+  openModal('Edit Thread', threadFormHtml(th),
+    [{label:'Save',cls:'btn-primary',action:'saveThread()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}]);
+}
+function saveThread() {
+  const form=document.getElementById('thread-form');
+  const title=form.querySelector('[name=title]').value.trim();
+  const characterId=form.querySelector('[name=characterId]').value;
+  if (!title||!characterId) { alert('Character and title are required.'); return; }
+  const rawTags=form.querySelector('[name=tags]').value;
+  const tags=rawTags.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+  const data={
+    characterId, title,
+    partner:          form.querySelector('[name=partner]').value.trim(),
+    url:              form.querySelector('[name=url]').value.trim(),
+    termId:           parseInt(form.querySelector('[name=termId]').value)||null,
+    status:           form.querySelector('[name=status]').value,
+    postCount:        parseInt(form.querySelector('[name=postCount]').value)||0,
+    wordCount:        parseInt(form.querySelector('[name=wordCount]').value)||0,
+    requirementTag:   form.querySelector('[name=requirementTag]').value||null,
+    lastActivityDate: form.querySelector('[name=lastActivityDate]').value||null,
+    tags,
+    notes:            form.querySelector('[name=notes]').value.trim(),
+    updatedAt:        today(),
+  };
+  if (_editThreadId) {
+    const i=DB.threads.findIndex(t=>t.id===_editThreadId);
+    DB.threads[i]={...DB.threads[i],...data};
+  } else {
+    DB.threads.push({id:uid(),createdAt:today(),...data});
+  }
+  saveDB(); closeModal(); renderThreads();
+}
+
+function logPost(id) {
+  const th=DB.threads.find(t=>t.id===id); if (!th) return;
+  const ch=DB.characters.find(c=>c.id===th.characterId);
+  const col=ch?.color||'var(--gold)';
+  openModal('Log Post — ' + (th.title.length>40?th.title.slice(0,40)+'…':th.title),
+    `<div style="font-size:12px;color:var(--dim);margin-bottom:14px;border-left:3px solid ${col};padding-left:8px">
+      ${esc(ch?.name||'—')} · currently ${th.postCount||0} posts, ${th.wordCount?th.wordCount.toLocaleString():0} words
+    </div>
+    <form id="log-form" onsubmit="return false">
+      <div class="form-grid-2">
+        <div class="form-row"><label>Add Posts</label><input type="number" class="finput" id="log-posts" min="0" value="1" placeholder="+N"></div>
+        <div class="form-row"><label>Add Words</label><input type="number" class="finput" id="log-words" min="0" value="0" placeholder="+N"></div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-row"><label>New Status</label>
+          <select class="finput" id="log-status">
+            ${THREAD_STATUSES.map(s=>`<option value="${s}"${s===th.status?' selected':''}>${s.replace('_',' ')}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-row"><label>Last Activity Date</label>
+          <input type="date" class="finput" id="log-date" value="${today()}">
+        </div>
+      </div>
+    </form>`,
+    [{label:'Save',cls:'btn-primary',action:`saveLogPost('${id}')`},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}]);
+}
+function saveLogPost(id) {
+  const th=DB.threads.find(t=>t.id===id); if (!th) return;
+  th.postCount=(th.postCount||0)+( parseInt(document.getElementById('log-posts').value)||0);
+  th.wordCount=(th.wordCount||0)+( parseInt(document.getElementById('log-words').value)||0);
+  th.status   =document.getElementById('log-status').value;
+  th.lastActivityDate=document.getElementById('log-date').value||today();
+  th.updatedAt=today();
+  saveDB(); closeModal();
+  // refresh whichever page is visible
+  const active=document.querySelector('.page.active')?.id?.replace('page-','');
+  if (active) ({dashboard:renderDashboard,threads:renderThreads})[active]?.();
+}
+
+function deleteThread(id) {
+  if (!confirm('Delete this thread?')) return;
+  DB.threads=DB.threads.filter(t=>t.id!==id);
+  saveDB(); renderThreads();
+}
+function markDropped(id) {
+  const th=DB.threads.find(t=>t.id===id); if (!th) return;
+  th.status='dropped'; th.updatedAt=today();
+  saveDB(); renderDashboard();
+}
+
+// ═══════════════════════════════════════════
+//  TERMS
+// ═══════════════════════════════════════════
+function renderTerms() {
+  const el=document.getElementById('page-terms');
+  const t=today();
+  const all=[
+    ...DB.terms.map(x=>({type:'term',item:x,start:x.start})),
+    ...DB.shutdowns.map(x=>({type:'shutdown',item:x,start:x.start})),
+  ].sort((a,b)=>b.start.localeCompare(a.start));
+
+  const rows=all.map(({type,item})=>{
+    const isCur=t>=item.start&&t<=item.end, isPast=t>item.end;
+    if (type==='term') {
+      const thr=DB.threads.filter(th=>th.termId==item.id);
+      const posts=thr.reduce((a,t)=>a+(t.postCount||0),0);
+      const words=thr.reduce((a,t)=>a+(t.wordCount||0),0);
+      const dot=isCur?'dot-current':isPast?'dot-term':'dot-dim';
+      return `<tr${isCur?' style="background:rgba(201,168,76,.035)"':''}>
+        <td><span class="dot ${dot}"></span></td>
+        <td><strong${isCur?' style="color:var(--gold2)"':''}>${esc(item.name)}</strong></td>
+        <td class="text-dim text-sm">${fmtDateShort(item.start)}</td>
+        <td class="text-dim text-sm">${fmtDateShort(item.end)}</td>
+        <td class="text-dim text-xs">${thr.length} threads · ${posts} posts · ${words.toLocaleString()} words</td>
+        <td>
+          <button class="btn btn-ghost btn-xs" onclick="editTerm(${item.id})">Edit</button>
+          <button class="btn btn-danger btn-xs" onclick="deleteTerm(${item.id})">Del</button>
+        </td>
+      </tr>`;
+    } else {
+      const sdCur=t>=item.start&&t<=item.end;
+      return `<tr style="background:rgba(192,57,43,.025)">
+        <td><span class="dot dot-shutdown"></span></td>
+        <td style="color:#e57368"><em>${esc(item.label)}</em></td>
+        <td class="text-dim text-sm">${fmtDateShort(item.start)}</td>
+        <td class="text-dim text-sm">${fmtDateShort(item.end)}</td>
+        <td class="text-xs text-dim">Shutdown</td>
+        <td>
+          <button class="btn btn-ghost btn-xs" onclick="editShutdown('${item.id}')">Edit</button>
+          <button class="btn btn-danger btn-xs" onclick="deleteShutdown('${item.id}')">Del</button>
+        </td>
+      </tr>`;
+    }
+  }).join('');
+
+  el.innerHTML=`
+    <div class="section-header">
+      <span class="section-title">Terms &amp; Shutdowns</span>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-ghost" onclick="addShutdown()">+ Shutdown</button>
+        <button class="btn btn-primary" onclick="addTerm()">+ Term</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="table-wrap"><table>
+        <thead><tr><th></th><th>Name</th><th>Start</th><th>End</th><th>Activity</th><th>Actions</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+    </div>`;
+}
+
+let _editTermId=null, _editSdId=null;
+function addTerm() {
+  _editTermId=null;
+  openModal('Add Term',
+    `<form id="term-form" onsubmit="return false">
+      <div class="form-row"><label>Name *</label><input class="finput" name="name" placeholder="Year 190" required></div>
+      <div class="form-grid-2">
+        <div class="form-row"><label>Start *</label><input type="date" class="finput" name="start" required></div>
+        <div class="form-row"><label>End *</label><input type="date" class="finput" name="end" required></div>
+      </div></form>`,
+    [{label:'Save',cls:'btn-primary',action:'saveTerm()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}]);
+}
+function editTerm(id) {
+  const tm=DB.terms.find(t=>t.id==id); if (!tm) return;
+  _editTermId=id;
+  openModal('Edit Term',
+    `<form id="term-form" onsubmit="return false">
+      <div class="form-row"><label>Name *</label><input class="finput" name="name" value="${esc(tm.name)}" required></div>
+      <div class="form-grid-2">
+        <div class="form-row"><label>Start *</label><input type="date" class="finput" name="start" value="${tm.start}" required></div>
+        <div class="form-row"><label>End *</label><input type="date" class="finput" name="end" value="${tm.end}" required></div>
+      </div></form>`,
+    [{label:'Save',cls:'btn-primary',action:'saveTerm()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}]);
+}
+function saveTerm() {
+  const form=document.getElementById('term-form');
+  const name=form.querySelector('[name=name]').value.trim();
+  const start=form.querySelector('[name=start]').value;
+  const end=form.querySelector('[name=end]').value;
+  if (!name||!start||!end){alert('All fields required.');return;}
+  if (_editTermId) {
+    const i=DB.terms.findIndex(t=>t.id==_editTermId);
+    DB.terms[i]={...DB.terms[i],name,start,end};
+  } else {
+    DB.terms.push({id:DB.terms.reduce((a,t)=>Math.max(a,t.id),0)+1,name,start,end});
+  }
+  saveDB();closeModal();renderTerms();
+}
+function deleteTerm(id){if(!confirm('Delete this term?'))return;DB.terms=DB.terms.filter(t=>t.id!=id);saveDB();renderTerms();}
+
+function addShutdown() {
+  _editSdId=null;
+  openModal('Add Shutdown',
+    `<form id="sd-form" onsubmit="return false">
+      <div class="form-row"><label>Label *</label><input class="finput" name="label" placeholder="Q4 2026 Shutdown" required></div>
+      <div class="form-grid-2">
+        <div class="form-row"><label>Start *</label><input type="date" class="finput" name="start" required></div>
+        <div class="form-row"><label>End *</label><input type="date" class="finput" name="end" required></div>
+      </div></form>`,
+    [{label:'Save',cls:'btn-primary',action:'saveShutdown()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}]);
+}
+function editShutdown(id) {
+  const s=DB.shutdowns.find(x=>x.id==id); if (!s) return;
+  _editSdId=id;
+  openModal('Edit Shutdown',
+    `<form id="sd-form" onsubmit="return false">
+      <div class="form-row"><label>Label *</label><input class="finput" name="label" value="${esc(s.label)}" required></div>
+      <div class="form-grid-2">
+        <div class="form-row"><label>Start *</label><input type="date" class="finput" name="start" value="${s.start}" required></div>
+        <div class="form-row"><label>End *</label><input type="date" class="finput" name="end" value="${s.end}" required></div>
+      </div></form>`,
+    [{label:'Save',cls:'btn-primary',action:'saveShutdown()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}]);
+}
+function saveShutdown() {
+  const form=document.getElementById('sd-form');
+  const label=form.querySelector('[name=label]').value.trim();
+  const start=form.querySelector('[name=start]').value;
+  const end=form.querySelector('[name=end]').value;
+  if (!label||!start||!end){alert('All fields required.');return;}
+  if (_editSdId){const i=DB.shutdowns.findIndex(s=>s.id==_editSdId);DB.shutdowns[i]={...DB.shutdowns[i],label,start,end};}
+  else DB.shutdowns.push({id:'sd'+uid(),label,start,end});
+  saveDB();closeModal();renderTerms();
+}
+function deleteShutdown(id){if(!confirm('Delete shutdown?'))return;DB.shutdowns=DB.shutdowns.filter(s=>s.id!=id);saveDB();renderTerms();}
+
+// ═══════════════════════════════════════════
+//  STATS
+// ═══════════════════════════════════════════
+function renderStats() {
+  const el=document.getElementById('page-stats');
+  const charOpts=DB.characters.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  const termFw=DB.terms.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  const termBw=[...DB.terms].sort((a,b)=>b.id-a.id).map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  el.innerHTML=`
+    <div class="section-header"><span class="section-title">Stats &amp; Perk Calculator</span></div>
+    <div class="card">
+      <span class="card-title">Filters</span>
+      <div class="filters" style="align-items:flex-end;gap:14px;flex-wrap:wrap">
+        <div><div class="text-xs text-dim" style="margin-bottom:4px">CHARACTER</div>
+          <select id="s-char" class="finput" style="font-size:12px;padding:5px 8px" onchange="calcStats()"><option value="">All Active</option>${charOpts}</select></div>
+        <div><div class="text-xs text-dim" style="margin-bottom:4px">FROM TERM</div>
+          <select id="s-from" class="finput" style="font-size:12px;padding:5px 8px" onchange="calcStats()"><option value="">Earliest</option>${termFw}</select></div>
+        <div><div class="text-xs text-dim" style="margin-bottom:4px">TO TERM</div>
+          <select id="s-to" class="finput" style="font-size:12px;padding:5px 8px" onchange="calcStats()"><option value="">Latest</option>${termBw}</select></div>
+        <div><div class="text-xs text-dim" style="margin-bottom:4px">PERK THRESHOLD</div>
+          <input id="s-thresh" type="number" min="0" placeholder="avg posts" class="finput" style="width:110px;font-size:12px;padding:5px 8px" oninput="calcStats()"></div>
+        <div><div class="text-xs text-dim" style="margin-bottom:4px">DIVISOR</div>
+          <select id="s-div" class="finput" style="font-size:12px;padding:5px 8px" onchange="calcStats()">
+            <option value="active">Active terms only</option>
+            <option value="all">All terms in range</option>
+          </select></div>
+      </div>
+    </div>
+    <div id="stats-result"></div>
+    <div id="eligibility-section"></div>`;
+  calcStats();
+  calcEligibility();
+}
+
+function calcStats() {
+  const charId=document.getElementById('s-char')?.value||'';
+  const fromId=parseInt(document.getElementById('s-from')?.value)||null;
+  const toId  =parseInt(document.getElementById('s-to')?.value)||null;
+  const thresh=parseFloat(document.getElementById('s-thresh')?.value)||null;
+  const divMode=document.getElementById('s-div')?.value||'active';
+  const el=document.getElementById('stats-result'); if (!el) return;
+
+  let terms=DB.terms.filter(t=>(!fromId||t.id>=fromId)&&(!toId||t.id<=toId)).sort((a,b)=>a.id-b.id);
+  if (!terms.length){el.innerHTML='<div class="empty-state">No terms in range.</div>';return;}
+  let chars=charId?DB.characters.filter(c=>c.id===charId):DB.characters.filter(c=>c.status==='active');
+  if (!chars.length){el.innerHTML='<div class="empty-state">No characters.</div>';return;}
+
+  const termHeaders=terms.map(t=>`<th style="text-align:center;font-size:10px" title="${esc(t.name)}">${t.id}</th>`).join('');
+  const rows=chars.map(ch=>{
+    const col=ch.color||'var(--dim)';
+    const td=terms.map(tm=>{
+      const thr=DB.threads.filter(t=>t.characterId===ch.id&&t.termId==tm.id);
+      return {posts:thr.reduce((a,t)=>a+(t.postCount||0),0),words:thr.reduce((a,t)=>a+(t.wordCount||0),0),count:thr.length};
+    });
+    const totalPosts=td.reduce((a,t)=>a+t.posts,0);
+    const totalWords=td.reduce((a,t)=>a+t.words,0);
+    const activeCnt=td.filter(t=>t.posts>0||t.count>0).length;
+    const div=divMode==='all'?terms.length:(activeCnt||1);
+    const avg=(totalPosts/div).toFixed(1);
+    const meets=thresh!==null?parseFloat(avg)>=thresh:null;
+    const cells=td.map((d,i)=>`<td style="text-align:center;font-size:12px${d.posts===0?';color:var(--border)':';color:var(--text)'}" title="${esc(terms[i].name)}: ${d.posts}p ${d.words}w">${d.posts||'·'}</td>`).join('');
+    return `<tr>
+      <td style="border-left:3px solid ${col};padding-left:10px">
+        <span class="clickable text-sm" onclick="viewCharacter('${ch.id}')" style="color:${col}">${esc(ch.name)}</span>
+        ${ch.house?`<br><span class="house-badge hb-${esc(ch.house)}" style="font-size:9px">${esc(ch.house)}</span>`:''}
+      </td>
+      <td style="text-align:center">${activeCnt}/${terms.length}</td>
+      <td style="text-align:center"><strong>${totalPosts}</strong></td>
+      <td style="text-align:center">${totalWords.toLocaleString()}</td>
+      <td style="text-align:center"><strong style="color:var(--gold2)">${avg}</strong></td>
+      ${thresh!==null?`<td style="text-align:center"><span class="badge ${meets?'badge-active':'badge-deleted'}">${meets?'✓ Yes':'✗ No'}</span></td>`:''}
+      ${cells}
+    </tr>`;
+  }).join('');
+
+  el.innerHTML=`<div class="card">
+    <span class="card-title">${chars.length} character${chars.length!==1?'s':''} · ${terms.length} term${terms.length!==1?'s':''}</span>
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th>Character</th>
+        <th style="text-align:center">Active/Total</th>
+        <th style="text-align:center">Posts</th>
+        <th style="text-align:center">Words</th>
+        <th style="text-align:center">Avg/Term</th>
+        ${thresh!==null?`<th style="text-align:center">≥${thresh}?</th>`:''}
+        ${termHeaders}
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    <div class="text-dim text-xs" style="margin-top:10px">Hover term columns for details. Divisor: ${divMode==='all'?'all terms':'active terms only'}.</div>
+  </div>`;
+}
+
+function calcEligibility() {
+  const el = document.getElementById('eligibility-section');
+  if (!el) return;
+  const t = today();
+  const activeChars = DB.characters.filter(c => c.status === 'active');
+  if (!activeChars.length) { el.innerHTML = ''; return; }
+
+  function termsSince(fromTermId) {
+    const from = DB.terms.find(x => x.id == fromTermId);
+    if (!from) return DB.terms.filter(tm => tm.end <= t).length || 1;
+    return DB.terms.filter(tm => tm.end <= t && tm.start >= from.start).length || 1;
+  }
+
+  const data = activeChars.map(ch => {
+    const threads    = DB.threads.filter(th => th.characterId === ch.id);
+    const tracked    = threads.reduce((a, th) => a + (th.postCount||0), 0);
+    const totalPosts = (ch.startPostCount||0) + tracked;
+
+    // Terms on board
+    const tob = ch.joinTermId
+      ? termsSince(ch.joinTermId)
+      : ch.registrationDate
+        ? (DB.terms.filter(tm => tm.end <= t && tm.start >= ch.registrationDate).length || 1)
+        : (DB.terms.filter(tm => tm.end <= t).length || 1);
+
+    const awTerms  = Math.max(tob - 7, 0); // terms after 7 Hogwarts terms
+    const isAdult  = ch.accountType === 'adult' || ch.graduationPostCount != null || tob > 7;
+
+    // Priority: last staff check → graduation → creation
+    let avgPerTerm, avgBasis;
+    if (isAdult) {
+      if (ch.lastCheckTermId != null && ch.lastCheckPostCount != null) {
+        const n = termsSince(ch.lastCheckTermId);
+        avgPerTerm = Math.max(totalPosts - ch.lastCheckPostCount, 0) / n;
+        avgBasis   = 'last check';
+      } else if (ch.graduationPostCount != null && awTerms > 0) {
+        avgPerTerm = Math.max(totalPosts - ch.graduationPostCount, 0) / awTerms;
+        avgBasis   = 'graduation';
+      } else {
+        avgPerTerm = totalPosts / tob;
+        avgBasis   = 'creation';
+      }
+    } else {
+      avgPerTerm = totalPosts / tob;
+      avgBasis   = 'join term';
+    }
+
+    const rlYears    = ch.registrationDate ? Math.floor(daysBetween(ch.registrationDate, t) / 365) : 0;
+    const isOld      = rlYears >= 2;
+    const isSpirit   = ch.isSpirit || false;
+    const personalMin = isSpirit ? 0 : isOld ? 10 : 20;
+    const meetsMin   = isSpirit || avgPerTerm >= personalMin;
+    return { ch, totalPosts, tob, awTerms, isAdult, avgPerTerm, avgBasis, rlYears, isOld, isSpirit, personalMin, meetsMin };
+  });
+
+  // ── Summary table ──
+  const ACCOUNT_LABELS = { registration:'Registration', child:'Child', adult:'Adult' };
+  const tableRows = data.map(d => {
+    const col     = d.ch.color || 'var(--gold)';
+    const accLabel = ACCOUNT_LABELS[d.ch.accountType] || d.ch.accountType;
+    const minStr  = d.isSpirit ? 'None' : `${d.personalMin}/term`;
+    const tobStr  = d.isAdult ? `${d.tob} (${d.awTerms} AW)` : String(d.tob);
+    const meetsBadge = d.isSpirit
+      ? `<span class="badge badge-waiting">Spirit</span>`
+      : d.meetsMin
+        ? `<span class="badge badge-active">✓ Meets</span>`
+        : `<span class="badge badge-deleted">✗ Below</span>`;
+    return `<tr>
+      <td style="border-left:3px solid ${col};padding-left:10px">
+        <span style="color:${col};font-weight:600">${esc(d.ch.name)}</span>
+        ${d.isSpirit?'<span class="text-xs text-dim"> · spirit</span>':''}
+        ${d.isAdult?'<span class="text-xs text-dim"> · adult</span>':''}
+      </td>
+      <td class="text-sm">${accLabel}</td>
+      <td style="text-align:center" class="text-sm">${tobStr}</td>
+      <td style="text-align:center" class="text-sm">${d.totalPosts}</td>
+      <td style="text-align:center">
+        <strong style="color:var(--gold2)">${d.avgPerTerm.toFixed(1)}</strong>
+        <div class="text-xs text-dim">from ${d.avgBasis}</div>
+      </td>
+      <td style="text-align:center" class="text-dim text-sm">${minStr}</td>
+      <td style="text-align:center">${meetsBadge}</td>
+      <td style="text-align:center" class="text-dim text-sm">${d.rlYears}y</td>
+    </tr>`;
+  }).join('');
+
+  // ── Eligibility logic ──
+  const nonSpirits  = data.filter(d => !d.isSpirit);
+  const allMeetMins = nonSpirits.every(d => d.meetsMin);
+  const groupSum    = data.reduce((a, d) => a + d.avgPerTerm, 0);
+  const groupMinSum = nonSpirits.reduce((a, d) => a + d.personalMin, 0);
+  const groupComp   = groupSum >= groupMinSum;
+  const hasPending  = data.some(d => d.totalPosts === 0 && !(d.ch.startPostCount));
+
+  function eligBadge(ok, pending) {
+    if (pending) return `<span class="badge badge-future">Pending</span>`;
+    return ok ? `<span class="badge badge-active">Eligible</span>` : `<span class="badge badge-deleted">Not Eligible</span>`;
+  }
+
+  const twinsOk      = nonSpirits.length >= 2 && (allMeetMins || groupComp);
+  const twinsPending = nonSpirits.length < 2 || hasPending;
+
+  const sevenPlusOk      = data.length >= 2 && groupSum >= 40 && (allMeetMins || groupComp);
+  const sevenPlusPending = data.length < 2 || hasPending;
+
+  const adultChars    = data.filter(d => d.isAdult);
+  const overallAvg    = data.length ? groupSum / data.length : 0;
+  const firstAdultOk  = overallAvg >= 30;
+  const existOldAdult = adultChars.find(d => d.rlYears >= 1);
+  const secondAdultOk = overallAvg >= 50 && !!existOldAdult;
+
+  el.innerHTML = `
+    <div class="card" style="margin-top:16px">
+      <span class="card-title">Perk Eligibility Calculator</span>
+      <div class="alert alert-info" style="margin-bottom:14px;font-size:12px">
+        Unofficial. Students avg from join term; adults from last staff check → graduation → creation (whichever applies). Baseline: 20/term; 2+ RL years → 10/term; spirits have no minimum. Group totals can compensate.
+      </div>
+      <div class="table-wrap" style="margin-bottom:20px"><table>
+        <thead><tr>
+          <th>Character</th><th>Account</th>
+          <th style="text-align:center">Terms on Board</th>
+          <th style="text-align:center">Total Posts</th>
+          <th style="text-align:center">Avg/Term</th>
+          <th style="text-align:center">Min</th>
+          <th style="text-align:center">Status</th>
+          <th style="text-align:center">RL Age</th>
+        </tr></thead>
+        <tbody>${tableRows}</tbody>
+      </table></div>
+      <div class="grid-3" style="gap:14px">
+        <div class="card" style="margin-bottom:0;background:rgba(255,255,255,.02)">
+          <div style="font-weight:700;font-family:'Playfair Display',serif;font-size:1rem;margin-bottom:6px">Twins Eligibility</div>
+          <div class="text-xs text-dim" style="margin-bottom:10px">20+/term baseline. 2+ RL years → 10+/term. Spirits: no min. Group totals compensate.</div>
+          <div>${eligBadge(twinsOk, twinsPending)}</div>
+          <div class="text-xs text-dim" style="margin-top:8px">Avg sum: ${groupSum.toFixed(1)} · Required: ≥ ${groupMinSum}</div>
+        </div>
+        <div class="card" style="margin-bottom:0;background:rgba(255,255,255,.02)">
+          <div style="font-weight:700;font-family:'Playfair Display',serif;font-size:1rem;margin-bottom:6px">7th+ Character</div>
+          <div class="text-xs text-dim" style="margin-bottom:10px">Same individual minimums. Total avg sum across all characters must be ≥ 40.</div>
+          <div>${eligBadge(sevenPlusOk, sevenPlusPending)}</div>
+          <div class="text-xs text-dim" style="margin-top:8px">Avg sum: ${groupSum.toFixed(1)} · Required: ≥ 40</div>
+        </div>
+        <div class="card" style="margin-bottom:0;background:rgba(255,255,255,.02)">
+          <div style="font-weight:700;font-family:'Playfair Display',serif;font-size:1rem;margin-bottom:6px">Adult-Character</div>
+          <div class="text-xs text-dim" style="margin-bottom:10px">First adult: ≥ 30 overall avg/char. Second adult: ≥ 50 avg + existing adult ≥ 1 RL year old.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <div><div class="text-xs text-dim" style="margin-bottom:3px">First/Only</div>${eligBadge(firstAdultOk, hasPending)}</div>
+            <div><div class="text-xs text-dim" style="margin-bottom:3px">Second</div>${eligBadge(secondAdultOk, hasPending)}</div>
+          </div>
+          <div class="text-xs text-dim" style="margin-top:8px">Overall avg: ${overallAvg.toFixed(1)} · Adult chars: ${adultChars.length}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ═══════════════════════════════════════════
+//  MODAL
+// ═══════════════════════════════════════════
+function openModal(title, body, buttons, large=false) {
+  document.getElementById('modal-title').textContent=title;
+  document.getElementById('modal-body').innerHTML=body;
+  document.getElementById('modal-footer').innerHTML=buttons.map(b=>`<button class="btn ${b.cls}" onclick="${b.action}">${b.label}</button>`).join('');
+  const box=document.getElementById('modal-box');
+  box.classList.toggle('modal-lg', !!large);
+  document.getElementById('modal-overlay').classList.add('active');
+}
+function closeModal(){document.getElementById('modal-overlay').classList.remove('active');}
+function handleOverlayClick(e){if(e.target===document.getElementById('modal-overlay'))closeModal();}
+
+// ═══════════════════════════════════════════
+//  EXPORT / IMPORT
+// ═══════════════════════════════════════════
+function exportData(){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(DB,null,2)],{type:'application/json'}));
+  a.download='hprpg-'+today()+'.json'; a.click();
+}
+function importData(e){
+  const file=e.target.files[0]; if (!file) return;
+  const r=new FileReader();
+  r.onload=ev=>{
+    try {
+      const d=JSON.parse(ev.target.result);
+      if (!d.characters||!d.threads) throw new Error('Invalid file');
+      if (!confirm(`Replace all data with backup (${d.characters.length} chars, ${d.threads.length} threads)?`)) return;
+      DB=d;
+      if (!DB.terms)     DB.terms=[...SEED_TERMS];
+      if (!DB.shutdowns) DB.shutdowns=[...SEED_SHUTDOWNS];
+      saveDB(); showTab('dashboard'); alert('Imported.');
+    } catch(err){alert('Import failed: '+err.message);}
+  };
+  r.readAsText(file); e.target.value='';
+}
+
+// ═══════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', ()=>renderDashboard());
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeModal(); });
+</script>
+</body>
+</html>
