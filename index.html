@@ -123,7 +123,7 @@ main { padding: 28px 32px; max-width: 1400px; margin: 0 auto; }
 /* ════════════════════════════════════
    CHARACTER CARDS
 ════════════════════════════════════ */
-.char-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+.char-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px; }
 
 .char-card {
   background: rgba(14,14,32,.7);
@@ -138,11 +138,11 @@ main { padding: 28px 32px; max-width: 1400px; margin: 0 auto; }
   border-color: rgba(212,168,67,.28);
 }
 .char-stripe { height: 3px; }
-.char-card-body { padding: 18px 14px 14px; }
+.char-card-body { padding: 22px 16px 16px; }
 
 .char-avatar-wrap {
-  width: 60px; height: 60px; border-radius: 50%;
-  margin: 0 auto 12px; overflow: hidden;
+  width: 76px; height: 76px; border-radius: 50%;
+  margin: 0 auto 14px; overflow: hidden;
   border: 2px solid rgba(255,255,255,.1);
   box-shadow: 0 0 0 3px rgba(0,0,0,.4);
 }
@@ -151,7 +151,7 @@ main { padding: 28px 32px; max-width: 1400px; margin: 0 auto; }
   width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
   font-family: 'Playfair Display', serif; font-size: 1.3rem; font-weight: 700;
 }
-.char-card-name { text-align: center; font-weight: 600; font-size: .9rem; margin-bottom: 8px; line-height: 1.3; }
+.char-card-name { text-align: center; font-weight: 600; font-size: 1rem; margin-bottom: 8px; line-height: 1.3; }
 .char-card-meta { display: flex; justify-content: center; gap: 5px; margin-bottom: 10px; flex-wrap: wrap; }
 .char-card-stats { font-size: 11px; color: var(--dim); text-align: center; line-height: 1.85; }
 
@@ -485,6 +485,10 @@ DB.characters.forEach(c => {
   if (c.graduationPostCount === undefined) c.graduationPostCount = null;
   if (!c.lastCheckTermId)     c.lastCheckTermId     = null;
   if (c.lastCheckPostCount === undefined)  c.lastCheckPostCount  = null;
+  // migrate requirements to include postsPerThread
+  const migrateReqs = reqs => reqs.forEach(r => { if (r.postsPerThread === undefined) r.postsPerThread = 0; });
+  migrateReqs(c.defaultRequirements);
+  Object.values(c.termRequirements).forEach(migrateReqs);
 });
 DB.threads.forEach(t => {
   if (!t.tags)   t.tags   = [];
@@ -538,6 +542,20 @@ function nonShutdownDaysSince(dateStr) {
   return count;
 }
 function daysCls(n) { return n >= 28 ? 'days-crit' : n >= 21 ? 'days-warn' : 'days-ok'; }
+
+// Check how many threads satisfy a requirement (tag match + min post count)
+function reqDone(threads, req) {
+  return threads.filter(t =>
+    t.requirementTag === req.tag &&
+    ((req.postsPerThread||0) === 0 || (t.postCount||0) >= (req.postsPerThread||0))
+  ).length;
+}
+// Human-readable requirement meta string
+function reqMeta(req) {
+  const n = req.countPerTerm || 1;
+  const p = req.postsPerThread || 0;
+  return `×${n} thread${n>1?'s':''}${p>0?`, ≥${p} posts each`:''}`;
+}
 
 function tagColor(tag) {
   let h = 0;
@@ -614,10 +632,11 @@ function renderDashboard() {
     nextLine=`<div class="text-sm text-dim" style="margin-bottom:16px">Next: <strong${e.gold?' style="color:var(--gold2)"':''}>${esc(e.label)}</strong> in ${d} day${d!==1?'s':''} (${fmtDate(e.date)})</div>`;
   }
 
-  const activeChars = DB.characters.filter(c=>c.status==='active');
-  const ctThreads   = ct ? DB.threads.filter(th=>th.termId==ct.id) : [];
-  const ctPosts     = ctThreads.reduce((a,t)=>a+(t.postCount||0),0);
-  const openCount   = DB.threads.filter(t=>['to_start','to_reply','waiting'].includes(t.status)).length;
+  const activeChars  = DB.characters.filter(c=>c.status==='active');
+  const ctThreads    = ct ? DB.threads.filter(th=>th.termId==ct.id) : [];
+  const ctPosts      = ctThreads.reduce((a,t)=>a+(t.postCount||0),0);
+  const repliesOwed  = DB.threads.filter(t=>t.status==='to_reply').length;
+  const startersOwed = DB.threads.filter(t=>t.status==='to_start').length;
 
   // Requirement warnings
   let warnHtml = '';
@@ -626,7 +645,8 @@ function renderDashboard() {
     for (const ch of activeChars) {
       const reqs = getReqsForTerm(ch, ct.id);
       for (const req of reqs) {
-        const done = ctThreads.filter(th=>th.characterId===ch.id&&th.requirementTag===req.tag).length;
+        const chThreads = ctThreads.filter(th=>th.characterId===ch.id);
+        const done = reqDone(chThreads, req);
         if (done < (req.countPerTerm||1)) {
           warns.push(`<div class="alert alert-warn">
             <strong class="clickable" style="color:var(--text)" onclick="viewCharacter('${ch.id}')">${esc(ch.name)}</strong>
@@ -637,6 +657,29 @@ function renderDashboard() {
     }
     if (warns.length) warnHtml = `<div class="card"><span class="card-title">⚠ Requirement Warnings</span>${warns.join('')}</div>`;
     else warnHtml = `<div class="alert alert-ok" style="margin-bottom:16px">✓ All tracked requirements fulfilled for ${esc(ct.name)}</div>`;
+  }
+
+  // Threads nearing drop (21–30 days)
+  const nearDrop = DB.threads.filter(th=>{
+    if (!['to_reply','waiting'].includes(th.status)) return false;
+    const d = nonShutdownDaysSince(th.lastActivityDate);
+    return d >= 21 && d < 31;
+  });
+  let nearDropHtml = '';
+  if (nearDrop.length) {
+    const rows = nearDrop.map(th=>{
+      const ch=DB.characters.find(c=>c.id===th.characterId);
+      const days=nonShutdownDaysSince(th.lastActivityDate);
+      const col=ch?.color||'var(--gold)';
+      return `<div class="alert alert-warn" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <span style="border-left:3px solid ${col};padding-left:8px">
+          <strong class="clickable" style="color:var(--text)" onclick="viewCharacter('${ch?.id||''}')">${esc(ch?.name||'—')}</strong>
+          — ${esc(th.title)} <span class="days-warn">(${days}d — drops in ${31-days}d)</span>
+        </span>
+        <button class="btn btn-ghost btn-xs" onclick="logPost('${th.id}')">+ Post</button>
+      </div>`;
+    }).join('');
+    nearDropHtml = `<div class="card"><span class="card-title">⚠ Reply Soon — Nearing Drop</span>${rows}</div>`;
   }
 
   // Threads to drop
@@ -715,11 +758,11 @@ function renderDashboard() {
   el.innerHTML = banner + nextLine +
     `<div class="grid-4" style="margin-bottom:16px">
       <div class="card stat-box"><div class="stat-val">${activeChars.length}</div><div class="stat-lbl">Active Characters</div></div>
-      <div class="card stat-box"><div class="stat-val">${ctThreads.length}</div><div class="stat-lbl">Threads This Term</div></div>
       <div class="card stat-box"><div class="stat-val">${ctPosts}</div><div class="stat-lbl">Posts This Term</div></div>
-      <div class="card stat-box"><div class="stat-val">${openCount}</div><div class="stat-lbl">Active Threads</div></div>
+      <div class="card stat-box"><div class="stat-val" style="color:#e8964a">${repliesOwed}</div><div class="stat-lbl">Replies Owed</div></div>
+      <div class="card stat-box"><div class="stat-val" style="color:#a78bfa">${startersOwed}</div><div class="stat-lbl">Starters Owed</div></div>
     </div>` +
-    dropHtml + warnHtml + attCard +
+    nearDropHtml + dropHtml + warnHtml + attCard +
     `<div class="card"><span class="card-title">Recently Updated</span>
       ${recent.length ? `<div class="table-wrap"><table>
         <thead><tr><th>Character</th><th>Thread</th><th>Term</th><th style="text-align:center">Posts</th><th style="text-align:center">Words</th><th>Status</th></tr></thead>
@@ -748,7 +791,13 @@ function charAvatar(ch, size=56) {
 
 function renderCharacters() {
   const el = document.getElementById('page-characters');
-  const cards = DB.characters.map(ch=>{
+  // Sort oldest on board first (by joinTermId asc, then registrationDate asc)
+  const sorted = [...DB.characters].sort((a,b)=>{
+    const ta = a.joinTermId||0, tb = b.joinTermId||0;
+    if (ta !== tb) return ta - tb;
+    return (a.registrationDate||'9999').localeCompare(b.registrationDate||'9999');
+  });
+  const cards = sorted.map(ch=>{
     const threads = DB.threads.filter(t=>t.characterId===ch.id);
     const posts   = threads.reduce((a,t)=>a+(t.postCount||0),0);
     const age     = timeOnSite(ch.registrationDate);
@@ -758,7 +807,7 @@ function renderCharacters() {
     return `<div class="char-card" onclick="viewCharacter('${ch.id}')">
       <div class="char-stripe" style="background:${col}"></div>
       <div class="char-card-body">
-        ${charAvatar(ch, 56)}
+        ${charAvatar(ch, 72)}
         <div class="char-card-name" style="color:${col}">${esc(ch.name)}</div>
         <div class="char-card-meta">
           ${ch.house ? `<span class="house-badge ${houseKey}">${esc(ch.house)}</span>` : ''}
@@ -799,12 +848,14 @@ function viewCharacter(id) {
       const ctTh = threads.filter(t=>t.termId==ct.id);
       reqHtml = `<div class="mt-12"><span class="card-title">Requirements — ${esc(ct.name)}</span>` +
         reqs.map(req=>{
-          const done=ctTh.filter(t=>t.requirementTag===req.tag).length;
-          const ok=done>=(req.countPerTerm||1);
+          const done=reqDone(ctTh, req);
+          const need=req.countPerTerm||1;
+          const ok=done>=need;
           return `<div class="req-item">
             <span class="req-tag ${ok?'req-ok':'req-miss'}">${ok?'✓':'✗'}</span>
             <span class="req-label">${esc(req.label)}</span>
-            <span class="text-dim text-sm">${done}/${req.countPerTerm||1}</span>
+            <span class="text-dim text-xs">${reqMeta(req)}</span>
+            <span class="text-dim text-sm">${done}/${need}</span>
           </div>`;
         }).join('') + '</div>';
     }
@@ -877,7 +928,7 @@ function charFormHtml(ch) {
   const defReqRows = _tempDefaultReqs.map((r,i)=>`
     <div class="req-item">
       <span class="req-tag">${esc(r.label)}</span>
-      <span class="text-dim text-xs" style="flex:1">${esc(r.tag)} ×${r.countPerTerm||1}/term</span>
+      <span class="text-dim text-xs" style="flex:1">${reqMeta(r)}</span>
       <button type="button" class="btn btn-danger btn-xs" onclick="removeDefaultReq(${i})">✕</button>
     </div>`).join('');
 
@@ -886,7 +937,7 @@ function charFormHtml(ch) {
     const reqRows = reqs.map((r,i)=>`
       <div class="req-item">
         <span class="req-tag">${esc(r.label)}</span>
-        <span class="text-dim text-xs" style="flex:1">${esc(r.tag)} ×${r.countPerTerm||1}/term</span>
+        <span class="text-dim text-xs" style="flex:1">${reqMeta(r)}</span>
         <button type="button" class="btn btn-danger btn-xs" onclick="removeTermReq('${tid}',${i})">✕</button>
       </div>`).join('');
     return `<div class="term-override-block">
@@ -896,11 +947,13 @@ function charFormHtml(ch) {
       </div>
       <div id="tro-list-${tid}">${reqRows||'<div class="text-dim text-xs" style="padding:4px">No requirements (empty = none this term)</div>'}</div>
       <div class="req-editor" style="margin-top:6px">
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
           <input id="tro-label-${tid}" placeholder="Requirement label" class="finput" style="flex:1;min-width:120px;font-size:12px;padding:5px 8px">
-          <input id="tro-count-${tid}" type="number" min="1" value="1" class="finput" style="width:52px;font-size:12px;padding:5px 8px" title="Per term">
+          <input id="tro-count-${tid}" type="number" min="1" value="1" class="finput" style="width:48px;font-size:12px;padding:5px 8px" title="Threads per term">
+          <input id="tro-posts-${tid}" type="number" min="0" value="0" class="finput" style="width:56px;font-size:12px;padding:5px 8px" title="Min posts per thread">
           <button type="button" class="btn btn-ghost btn-xs" onclick="addTermReq('${tid}')">+ Add</button>
         </div>
+        <div class="text-xs text-dim" style="margin-top:4px">Count · Min posts/thread</div>
       </div>
     </div>`;
   }).join('');
@@ -982,11 +1035,13 @@ function charFormHtml(ch) {
     <div class="card-title">Default Requirements</div>
     <div id="def-req-list">${defReqRows||'<div class="text-dim text-xs" style="padding:4px">None — add below.</div>'}</div>
     <div class="req-editor">
-      <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <input id="new-def-label" placeholder="Label (e.g. Work Report)" class="finput" style="flex:1;min-width:130px;font-size:12px;padding:5px 8px">
-        <input id="new-def-count" type="number" min="1" value="1" class="finput" style="width:52px;font-size:12px;padding:5px 8px" title="Per term">
+        <input id="new-def-count" type="number" min="1" value="1" class="finput" style="width:48px;font-size:12px;padding:5px 8px" title="Threads per term">
+        <input id="new-def-posts" type="number" min="0" value="0" class="finput" style="width:56px;font-size:12px;padding:5px 8px" title="Min posts per thread (0 = any)">
         <button type="button" class="btn btn-ghost btn-xs" onclick="addDefaultReq()">+ Add</button>
       </div>
+      <div class="text-xs text-dim" style="margin-top:4px">Count = threads/term &nbsp;·&nbsp; Posts = min posts per qualifying thread (0 = just need the thread)</div>
     </div>
     <div style="margin-top:14px">
       <div class="card-title">Per-Term Overrides</div>
@@ -1020,7 +1075,8 @@ function editCharacter(id) {
 function addDefaultReq() {
   const label=document.getElementById('new-def-label').value.trim(); if (!label) return;
   const count=parseInt(document.getElementById('new-def-count').value)||1;
-  _tempDefaultReqs.push({id:uid(),label,tag:slugify(label),countPerTerm:count});
+  const posts=parseInt(document.getElementById('new-def-posts').value)||0;
+  _tempDefaultReqs.push({id:uid(),label,tag:slugify(label),countPerTerm:count,postsPerThread:posts});
   _refreshDefReqs(); document.getElementById('new-def-label').value='';
 }
 function removeDefaultReq(i) { _tempDefaultReqs.splice(i,1); _refreshDefReqs(); }
@@ -1029,7 +1085,7 @@ function _refreshDefReqs() {
   el.innerHTML=_tempDefaultReqs.length
     ? _tempDefaultReqs.map((r,i)=>`<div class="req-item">
         <span class="req-tag">${esc(r.label)}</span>
-        <span class="text-dim text-xs" style="flex:1">${esc(r.tag)} ×${r.countPerTerm||1}/term</span>
+        <span class="text-dim text-xs" style="flex:1">${reqMeta(r)}</span>
         <button type="button" class="btn btn-danger btn-xs" onclick="removeDefaultReq(${i})">✕</button>
       </div>`).join('')
     : '<div class="text-dim text-xs" style="padding:4px">None.</div>';
@@ -1044,8 +1100,9 @@ function removeTermOverride(tid) { delete _tempTermReqs[tid]; _refreshTermOverri
 function addTermReq(tid) {
   const label=document.getElementById('tro-label-'+tid)?.value.trim(); if (!label) return;
   const count=parseInt(document.getElementById('tro-count-'+tid)?.value)||1;
+  const posts=parseInt(document.getElementById('tro-posts-'+tid)?.value)||0;
   if (!_tempTermReqs[tid]) _tempTermReqs[tid]=[];
-  _tempTermReqs[tid].push({id:uid(),label,tag:slugify(label),countPerTerm:count});
+  _tempTermReqs[tid].push({id:uid(),label,tag:slugify(label),countPerTerm:count,postsPerThread:posts});
   _refreshTermReqList(tid);
   document.getElementById('tro-label-'+tid).value='';
 }
@@ -1056,7 +1113,7 @@ function _refreshTermReqList(tid) {
   el.innerHTML=reqs.length
     ? reqs.map((r,i)=>`<div class="req-item">
         <span class="req-tag">${esc(r.label)}</span>
-        <span class="text-dim text-xs" style="flex:1">${esc(r.tag)} ×${r.countPerTerm||1}/term</span>
+        <span class="text-dim text-xs" style="flex:1">${reqMeta(r)}</span>
         <button type="button" class="btn btn-danger btn-xs" onclick="removeTermReq('${tid}',${i})">✕</button>
       </div>`).join('')
     : '<div class="text-dim text-xs" style="padding:4px">No requirements (empty = none this term)</div>';
@@ -1603,8 +1660,9 @@ function calcEligibility() {
         ? (DB.terms.filter(tm => tm.end <= t && tm.start >= ch.registrationDate).length || 1)
         : (DB.terms.filter(tm => tm.end <= t).length || 1);
 
-    const awTerms  = Math.max(tob - 7, 0); // terms after 7 Hogwarts terms
+    // Adult account = never attended Hogwarts, all terms are AW
     const isAdult  = ch.accountType === 'adult' || ch.graduationPostCount != null || tob > 7;
+    const awTerms  = ch.accountType === 'adult' ? tob : Math.max(tob - 7, 0);
 
     // Priority: last staff check → graduation → creation
     let avgPerTerm, avgBasis;
@@ -1680,9 +1738,6 @@ function calcEligibility() {
   const twinsOk      = nonSpirits.length >= 2 && (allMeetMins || groupComp);
   const twinsPending = nonSpirits.length < 2 || hasPending;
 
-  const sevenPlusOk      = data.length >= 2 && groupSum >= 40 && (allMeetMins || groupComp);
-  const sevenPlusPending = data.length < 2 || hasPending;
-
   const adultChars    = data.filter(d => d.isAdult);
   const overallAvg    = data.length ? groupSum / data.length : 0;
   const firstAdultOk  = overallAvg >= 30;
@@ -1707,18 +1762,12 @@ function calcEligibility() {
         </tr></thead>
         <tbody>${tableRows}</tbody>
       </table></div>
-      <div class="grid-3" style="gap:14px">
+      <div class="grid-2" style="gap:14px">
         <div class="card" style="margin-bottom:0;background:rgba(255,255,255,.02)">
           <div style="font-weight:700;font-family:'Playfair Display',serif;font-size:1rem;margin-bottom:6px">Twins Eligibility</div>
-          <div class="text-xs text-dim" style="margin-bottom:10px">20+/term baseline. 2+ RL years → 10+/term. Spirits: no min. Group totals compensate.</div>
+          <div class="text-xs text-dim" style="margin-bottom:10px">20+/term baseline per character. 2+ RL years → 10+/term. Spirits: no minimum. Group totals can compensate.</div>
           <div>${eligBadge(twinsOk, twinsPending)}</div>
           <div class="text-xs text-dim" style="margin-top:8px">Avg sum: ${groupSum.toFixed(1)} · Required: ≥ ${groupMinSum}</div>
-        </div>
-        <div class="card" style="margin-bottom:0;background:rgba(255,255,255,.02)">
-          <div style="font-weight:700;font-family:'Playfair Display',serif;font-size:1rem;margin-bottom:6px">7th+ Character</div>
-          <div class="text-xs text-dim" style="margin-bottom:10px">Same individual minimums. Total avg sum across all characters must be ≥ 40.</div>
-          <div>${eligBadge(sevenPlusOk, sevenPlusPending)}</div>
-          <div class="text-xs text-dim" style="margin-top:8px">Avg sum: ${groupSum.toFixed(1)} · Required: ≥ 40</div>
         </div>
         <div class="card" style="margin-bottom:0;background:rgba(255,255,255,.02)">
           <div style="font-weight:700;font-family:'Playfair Display',serif;font-size:1rem;margin-bottom:6px">Adult-Character</div>
