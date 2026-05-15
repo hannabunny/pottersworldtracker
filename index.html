@@ -383,19 +383,21 @@ hr.divider { border: none; border-top: 1px solid var(--border2); margin: 16px 0;
       </div>
     </div>
     <nav>
-      <button class="tab-btn active" onclick="showTab('dashboard')"  id="tab-dashboard">Dashboard</button>
-      <button class="tab-btn"        onclick="showTab('characters')" id="tab-characters">Characters</button>
-      <button class="tab-btn"        onclick="showTab('threads')"    id="tab-threads">Threads</button>
-      <button class="tab-btn"        onclick="showTab('terms')"      id="tab-terms">Terms</button>
-      <button class="tab-btn"        onclick="showTab('stats')"      id="tab-stats">Stats</button>
+      <button class="tab-btn active" onclick="showTab('dashboard')"    id="tab-dashboard">Dashboard</button>
+      <button class="tab-btn"        onclick="showTab('characters')"   id="tab-characters">Characters</button>
+      <button class="tab-btn"        onclick="showTab('threads')"      id="tab-threads">Threads</button>
+      <button class="tab-btn"        onclick="showTab('requirements')" id="tab-requirements">Requirements</button>
+      <button class="tab-btn"        onclick="showTab('terms')"        id="tab-terms">Terms</button>
+      <button class="tab-btn"        onclick="showTab('stats')"        id="tab-stats">Stats</button>
     </nav>
   </header>
   <main>
-    <div id="page-dashboard"  class="page active"></div>
-    <div id="page-characters" class="page"></div>
-    <div id="page-threads"    class="page"></div>
-    <div id="page-terms"      class="page"></div>
-    <div id="page-stats"      class="page"></div>
+    <div id="page-dashboard"     class="page active"></div>
+    <div id="page-characters"    class="page"></div>
+    <div id="page-threads"       class="page"></div>
+    <div id="page-requirements"  class="page"></div>
+    <div id="page-terms"         class="page"></div>
+    <div id="page-stats"         class="page"></div>
   </main>
 </div>
 <div id="modal-overlay" class="modal-overlay" onclick="handleOverlayClick(event)">
@@ -450,6 +452,13 @@ const SEED_SHUTDOWNS = [
 const HOUSES   = ['Gryffindor','Slytherin','Hufflepuff','Ravenclaw','Other'];
 const STATUSES = ['active','inactive','deleted','deceased','future'];
 const THREAD_STATUSES = ['to_start','to_reply','waiting','closed','dropped'];
+const REQ_TYPES = [
+  {key:'work_report', label:'Work Report'},
+  {key:'quidditch',   label:'Quidditch'},
+  {key:'club',        label:'Club'},
+  {key:'tournament',  label:'Tournament / Event'},
+  {key:'other',       label:'Other'},
+];
 const TAG_PALETTE = ['#8e44ad','#2471a3','#1e8449','#b7950b','#a93226','#117a65','#1a5276','#6e2fa0'];
 
 // ═══════════════════════════════════════════
@@ -465,10 +474,11 @@ function loadDB() {
 function saveDB() { localStorage.setItem('hprpg_v1', JSON.stringify(DB)); }
 
 let DB = loadDB();
-if (!DB.terms)      DB.terms      = [...SEED_TERMS];
-if (!DB.shutdowns)  DB.shutdowns  = [...SEED_SHUTDOWNS];
-if (!DB.characters) DB.characters = [];
-if (!DB.threads)    DB.threads    = [];
+if (!DB.terms)        DB.terms        = [...SEED_TERMS];
+if (!DB.shutdowns)    DB.shutdowns    = [...SEED_SHUTDOWNS];
+if (!DB.characters)   DB.characters   = [];
+if (!DB.threads)      DB.threads      = [];
+if (!DB.requirements) DB.requirements = [];
 
 // Migrate old requirement format
 DB.characters.forEach(c => {
@@ -493,7 +503,7 @@ DB.characters.forEach(c => {
 DB.threads.forEach(t => {
   if (!t.tags)   t.tags   = [];
   if (!t.partner) t.partner = '';
-  // migrate old open/closed status
+  if (t.requirementId === undefined) t.requirementId = null;
   if (t.status === 'open')   t.status = 'to_reply';
   if (!THREAD_STATUSES.includes(t.status)) t.status = 'waiting';
 });
@@ -543,16 +553,16 @@ function nonShutdownDaysSince(dateStr) {
 }
 function daysCls(n) { return n >= 28 ? 'days-crit' : n >= 21 ? 'days-warn' : 'days-ok'; }
 
-// Check how many threads satisfy a requirement (tag match + min post count)
+// Count threads that fulfill a requirement (matched by requirementId + min posts)
 function reqDone(threads, req) {
   return threads.filter(t =>
-    t.requirementTag === req.tag &&
+    t.requirementId === req.id &&
     ((req.postsPerThread||0) === 0 || (t.postCount||0) >= (req.postsPerThread||0))
   ).length;
 }
 // Human-readable requirement meta string
 function reqMeta(req) {
-  const n = req.countPerTerm || 1;
+  const n = req.countRequired || req.countPerTerm || 1;
   const p = req.postsPerThread || 0;
   return `×${n} thread${n>1?'s':''}${p>0?`, ≥${p} posts each`:''}`;
 }
@@ -590,7 +600,7 @@ function showTab(name) {
   document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
   document.getElementById('page-'+name).classList.add('active');
   document.getElementById('tab-'+name).classList.add('active');
-  ({dashboard:renderDashboard,characters:renderCharacters,threads:renderThreads,terms:renderTerms,stats:renderStats})[name]?.();
+  ({dashboard:renderDashboard,characters:renderCharacters,threads:renderThreads,requirements:renderRequirements,terms:renderTerms,stats:renderStats})[name]?.();
 }
 
 // ═══════════════════════════════════════════
@@ -641,22 +651,28 @@ function renderDashboard() {
   // Requirement warnings
   let warnHtml = '';
   if (ct) {
+    const ctReqs = DB.requirements.filter(r => r.termId == ct.id);
     const warns = [];
-    for (const ch of activeChars) {
-      const reqs = getReqsForTerm(ch, ct.id);
-      for (const req of reqs) {
-        const chThreads = ctThreads.filter(th=>th.characterId===ch.id);
-        const done = reqDone(chThreads, req);
-        if (done < (req.countPerTerm||1)) {
-          warns.push(`<div class="alert alert-warn">
-            <strong class="clickable" style="color:var(--text)" onclick="viewCharacter('${ch.id}')">${esc(ch.name)}</strong>
-            — ${esc(req.label)}: ${done}/${req.countPerTerm||1} this term
-          </div>`);
-        }
+    for (const req of ctReqs) {
+      const ch = DB.characters.find(c => c.id === req.characterId);
+      const chThreads = DB.threads.filter(t => t.characterId === req.characterId);
+      const done = reqDone(chThreads, req);
+      const need = req.countRequired || 1;
+      if (done < need) {
+        const col = ch?.color || 'var(--gold)';
+        warns.push(`<div class="alert alert-warn" style="display:flex;justify-content:space-between;align-items:center">
+          <span style="border-left:3px solid ${col};padding-left:8px">
+            <strong class="clickable" style="color:var(--text)" onclick="viewCharacter('${ch?.id||''}')">${esc(ch?.name||'?')}</strong>
+            — ${esc(req.label)}: <span class="text-dim">${done}/${need}</span>
+            ${req.postsPerThread>0?`<span class="text-xs text-dim">(≥${req.postsPerThread} posts/thread)</span>`:''}
+          </span>
+          <button class="btn btn-ghost btn-xs" onclick="showTab('requirements')">View</button>
+        </div>`);
       }
     }
-    if (warns.length) warnHtml = `<div class="card"><span class="card-title">⚠ Requirement Warnings</span>${warns.join('')}</div>`;
-    else warnHtml = `<div class="alert alert-ok" style="margin-bottom:16px">✓ All tracked requirements fulfilled for ${esc(ct.name)}</div>`;
+    if (ctReqs.length === 0) warnHtml = '';
+    else if (warns.length) warnHtml = `<div class="card"><span class="card-title">⚠ Requirement Warnings</span>${warns.join('')}</div>`;
+    else warnHtml = `<div class="alert alert-ok" style="margin-bottom:16px">✓ All requirements fulfilled for ${esc(ct.name)}</div>`;
   }
 
   // Threads nearing drop (21–30 days)
@@ -843,18 +859,18 @@ function viewCharacter(id) {
 
   let reqHtml = '';
   if (ct) {
-    const reqs = getReqsForTerm(ch, ct.id);
-    if (reqs.length) {
-      const ctTh = threads.filter(t=>t.termId==ct.id);
+    const ctReqs = DB.requirements.filter(r => r.characterId === id && r.termId == ct.id);
+    if (ctReqs.length) {
       reqHtml = `<div class="mt-12"><span class="card-title">Requirements — ${esc(ct.name)}</span>` +
-        reqs.map(req=>{
-          const done=reqDone(ctTh, req);
-          const need=req.countPerTerm||1;
-          const ok=done>=need;
+        ctReqs.map(req=>{
+          const done = reqDone(threads, req);
+          const need = req.countRequired || 1;
+          const ok   = done >= need;
+          const typeLabel = REQ_TYPES.find(t=>t.key===req.type)?.label || req.type;
           return `<div class="req-item">
             <span class="req-tag ${ok?'req-ok':'req-miss'}">${ok?'✓':'✗'}</span>
             <span class="req-label">${esc(req.label)}</span>
-            <span class="text-dim text-xs">${reqMeta(req)}</span>
+            <span class="text-dim text-xs">${typeLabel} · ${reqMeta(req)}</span>
             <span class="text-dim text-sm">${done}/${need}</span>
           </div>`;
         }).join('') + '</div>';
@@ -925,42 +941,6 @@ function viewCharacter(id) {
 let _editCharId=null, _tempDefaultReqs=[], _tempTermReqs={};
 
 function charFormHtml(ch) {
-  const defReqRows = _tempDefaultReqs.map((r,i)=>`
-    <div class="req-item">
-      <span class="req-tag">${esc(r.label)}</span>
-      <span class="text-dim text-xs" style="flex:1">${reqMeta(r)}</span>
-      <button type="button" class="btn btn-danger btn-xs" onclick="removeDefaultReq(${i})">✕</button>
-    </div>`).join('');
-
-  const termOverrideHtml = Object.entries(_tempTermReqs).map(([tid,reqs])=>{
-    const tm = DB.terms.find(t=>String(t.id)===tid);
-    const reqRows = reqs.map((r,i)=>`
-      <div class="req-item">
-        <span class="req-tag">${esc(r.label)}</span>
-        <span class="text-dim text-xs" style="flex:1">${reqMeta(r)}</span>
-        <button type="button" class="btn btn-danger btn-xs" onclick="removeTermReq('${tid}',${i})">✕</button>
-      </div>`).join('');
-    return `<div class="term-override-block">
-      <div class="term-override-hdr">
-        <span class="term-override-name">${esc(tm?.name||'Term '+tid)}</span>
-        <button type="button" class="btn btn-danger btn-xs" onclick="removeTermOverride('${tid}')">Remove override</button>
-      </div>
-      <div id="tro-list-${tid}">${reqRows||'<div class="text-dim text-xs" style="padding:4px">No requirements (empty = none this term)</div>'}</div>
-      <div class="req-editor" style="margin-top:6px">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          <input id="tro-label-${tid}" placeholder="Requirement label" class="finput" style="flex:1;min-width:120px;font-size:12px;padding:5px 8px">
-          <input id="tro-count-${tid}" type="number" min="1" value="1" class="finput" style="width:48px;font-size:12px;padding:5px 8px" title="Threads per term">
-          <input id="tro-posts-${tid}" type="number" min="0" value="0" class="finput" style="width:56px;font-size:12px;padding:5px 8px" title="Min posts per thread">
-          <button type="button" class="btn btn-ghost btn-xs" onclick="addTermReq('${tid}')">+ Add</button>
-        </div>
-        <div class="text-xs text-dim" style="margin-top:4px">Count · Min posts/thread</div>
-      </div>
-    </div>`;
-  }).join('');
-
-  const usedTermIds = new Set(Object.keys(_tempTermReqs));
-  const availableTerms = DB.terms.filter(t=>!usedTermIds.has(String(t.id)));
-
   return `<form id="char-form" onsubmit="return false">
     <div class="form-grid-2">
       <div class="form-row"><label>Name *</label><input class="finput" name="name" value="${esc(ch?.name||'')}" required></div>
@@ -1030,28 +1010,6 @@ function charFormHtml(ch) {
       <div class="form-row"><label>Post Count at Last Adult Check</label>
         <input type="number" class="finput" name="lastCheckPostCount" min="0" value="${ch?.lastCheckPostCount??''}" placeholder="leave blank if none">
       </div>
-    </div>
-    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
-    <div class="card-title">Default Requirements</div>
-    <div id="def-req-list">${defReqRows||'<div class="text-dim text-xs" style="padding:4px">None — add below.</div>'}</div>
-    <div class="req-editor">
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <input id="new-def-label" placeholder="Label (e.g. Work Report)" class="finput" style="flex:1;min-width:130px;font-size:12px;padding:5px 8px">
-        <input id="new-def-count" type="number" min="1" value="1" class="finput" style="width:48px;font-size:12px;padding:5px 8px" title="Threads per term">
-        <input id="new-def-posts" type="number" min="0" value="0" class="finput" style="width:56px;font-size:12px;padding:5px 8px" title="Min posts per thread (0 = any)">
-        <button type="button" class="btn btn-ghost btn-xs" onclick="addDefaultReq()">+ Add</button>
-      </div>
-      <div class="text-xs text-dim" style="margin-top:4px">Count = threads/term &nbsp;·&nbsp; Posts = min posts per qualifying thread (0 = just need the thread)</div>
-    </div>
-    <div style="margin-top:14px">
-      <div class="card-title">Per-Term Overrides</div>
-      <div id="term-overrides">${termOverrideHtml||'<div class="text-dim text-xs" style="padding:4px 0 8px">None — default requirements apply to all terms.</div>'}</div>
-      ${availableTerms.length ? `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-        <select id="term-override-picker" class="finput" style="flex:1;max-width:200px;font-size:12px;padding:5px 8px">
-          ${availableTerms.sort((a,b)=>b.id-a.id).map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('')}
-        </select>
-        <button type="button" class="btn btn-ghost btn-xs" onclick="addTermOverride()">+ Override this term</button>
-      </div>` : '<div class="text-dim text-xs">All terms overridden.</div>'}
     </div>
   </form>`;
 }
@@ -1250,12 +1208,12 @@ function renderThreads() {
 function threadFormHtml(th) {
   const charId=th?.characterId||'';
   const ch=charId?DB.characters.find(c=>c.id===charId):null;
-  const reqs=ch?.defaultRequirements||[];
   const ctId=getCurrentTerm()?.id;
   const termVal=th?String(th.termId||''):(ctId?String(ctId):'');
   const tagVal=(th?.tags||[]).join(', ');
-  const reqOpts=reqs.map(r=>`<option value="${esc(r.tag)}"${th?.requirementTag===r.tag?' selected':''}>${esc(r.label)}</option>`).join('');
   const termOpts=[...DB.terms].sort((a,b)=>b.id-a.id).map(t=>`<option value="${t.id}"${String(t.id)===termVal?' selected':''}>${esc(t.name)}</option>`).join('');
+  const usedTermId=termVal||String(ctId||'');
+  const reqOpts=buildReqOpts(charId, usedTermId, th?.requirementId);
 
   return `<form id="thread-form" onsubmit="return false">
     <div class="form-row"><label>Character *</label>
@@ -1284,8 +1242,8 @@ function threadFormHtml(th) {
       <div class="form-row"><label>Word Count</label><input type="number" class="finput" name="wordCount" min="0" value="${th?.wordCount||0}"></div>
     </div>
     <div class="form-grid-2">
-      <div class="form-row"><label>Requirement Tag</label>
-        <select class="finput" name="requirementTag" id="thr-req-sel">
+      <div class="form-row"><label>Fulfills Requirement</label>
+        <select class="finput" name="requirementId" id="thr-req-sel">
           <option value="">— none —</option>${reqOpts}
         </select>
       </div>
@@ -1300,11 +1258,28 @@ function threadFormHtml(th) {
   </form>`;
 }
 
+function buildReqOpts(charId, termId, selectedId) {
+  const reqs = DB.requirements.filter(r =>
+    (!charId || r.characterId === charId) &&
+    (!termId || String(r.termId) === String(termId))
+  );
+  if (!reqs.length) return '';
+  const grouped = {};
+  REQ_TYPES.forEach(t => { grouped[t.key] = []; });
+  reqs.forEach(r => { (grouped[r.type] = grouped[r.type]||[]).push(r); });
+  return REQ_TYPES.flatMap(t => {
+    const list = grouped[t.key]||[];
+    if (!list.length) return [];
+    return [`<optgroup label="${t.label}">`,
+      ...list.map(r=>`<option value="${r.id}"${r.id===selectedId?' selected':''}>${esc(r.label)}${r.postsPerThread>0?` (≥${r.postsPerThread} posts)`:''}</option>`),
+      '</optgroup>'];
+  }).join('');
+}
 function updateThrReqOpts(charId) {
-  const ch=DB.characters.find(c=>c.id===charId);
-  const reqs=ch?.defaultRequirements||[];
-  const sel=document.getElementById('thr-req-sel'); if (!sel) return;
-  sel.innerHTML='<option value="">— none —</option>'+reqs.map(r=>`<option value="${esc(r.tag)}">${esc(r.label)}</option>`).join('');
+  const termSel = document.querySelector('[name=termId]');
+  const termId  = termSel?.value || String(getCurrentTerm()?.id||'');
+  const sel = document.getElementById('thr-req-sel'); if (!sel) return;
+  sel.innerHTML = '<option value="">— none —</option>' + buildReqOpts(charId, termId, null);
 }
 
 let _editThreadId=null;
@@ -1336,7 +1311,7 @@ function saveThread() {
     status:           form.querySelector('[name=status]').value,
     postCount:        parseInt(form.querySelector('[name=postCount]').value)||0,
     wordCount:        parseInt(form.querySelector('[name=wordCount]').value)||0,
-    requirementTag:   form.querySelector('[name=requirementTag]').value||null,
+    requirementId:    form.querySelector('[name=requirementId]').value||null,
     lastActivityDate: form.querySelector('[name=lastActivityDate]').value||null,
     tags,
     notes:            form.querySelector('[name=notes]').value.trim(),
@@ -1400,6 +1375,186 @@ function markDropped(id) {
   const th=DB.threads.find(t=>t.id===id); if (!th) return;
   th.status='dropped'; th.updatedAt=today();
   saveDB(); renderDashboard();
+}
+
+// ═══════════════════════════════════════════
+//  REQUIREMENTS
+// ═══════════════════════════════════════════
+function renderRequirements() {
+  const el = document.getElementById('page-requirements');
+  const ftId = document.getElementById('req-ft')?.value || String(getCurrentTerm()?.id||'');
+  const fcId = document.getElementById('req-fc')?.value || '';
+
+  const termOpts = [...DB.terms].sort((a,b)=>b.id-a.id)
+    .map(t=>`<option value="${t.id}"${String(t.id)===ftId?' selected':''}>${esc(t.name)}</option>`).join('');
+  const charOpts = DB.characters
+    .map(c=>`<option value="${c.id}"${c.id===fcId?' selected':''}>${esc(c.name)}</option>`).join('');
+
+  let reqs = DB.requirements;
+  if (ftId) reqs = reqs.filter(r => String(r.termId) === ftId);
+  if (fcId) reqs = reqs.filter(r => r.characterId === fcId);
+
+  // Group by type
+  let body = '';
+  for (const type of REQ_TYPES) {
+    const group = reqs.filter(r => r.type === type.key);
+    if (!group.length) continue;
+
+    const cards = group.map(req => {
+      const ch  = DB.characters.find(c => c.id === req.characterId);
+      const tm  = DB.terms.find(t => t.id == req.termId);
+      const col = ch?.color || 'var(--gold)';
+      const linked = DB.threads.filter(t => t.requirementId === req.id);
+      const done = linked.filter(t =>
+        (req.postsPerThread||0) === 0 || (t.postCount||0) >= (req.postsPerThread||0)
+      ).length;
+      const need = req.countRequired || 1;
+      const ok   = done >= need;
+      const pct  = Math.min(100, Math.round((done/need)*100));
+
+      const linkedRows = linked.map(t => {
+        const qualifies = (req.postsPerThread||0) === 0 || (t.postCount||0) >= (req.postsPerThread||0);
+        return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border2)">
+          <span class="dot ${qualifies?'dot-current':'dot-shutdown'}"></span>
+          <span class="text-sm" style="flex:1">${esc(t.title)}${t.url?` <a href="${esc(t.url)}" target="_blank" class="text-xs">↗</a>`:''}</span>
+          <span class="text-xs text-dim">${t.postCount||0} post${(t.postCount||0)!==1?'s':''}</span>
+          ${!qualifies&&req.postsPerThread>0?`<span class="text-xs days-warn">needs ${req.postsPerThread-( t.postCount||0)} more</span>`:''}
+        </div>`;
+      }).join('');
+
+      return `<div class="card" style="margin-bottom:12px;border-left:3px solid ${col}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px">
+          <div>
+            <span style="color:${col};font-weight:600;font-size:.95rem">${esc(req.label)}</span>
+            ${req.notes?`<div class="text-xs text-dim" style="margin-top:2px">${esc(req.notes)}</div>`:''}
+            <div class="text-xs text-dim" style="margin-top:3px">
+              ${ch?`<span class="clickable" onclick="viewCharacter('${ch.id}')" style="color:${col}">${esc(ch.name)}</span> · `:''}
+              ${esc(tm?.name||'?')} · ${reqMeta(req)}
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <span class="badge ${ok?'badge-active':'badge-deleted'}">${done}/${need}</span>
+            <button class="btn btn-ghost btn-xs" onclick="editRequirement('${req.id}')">Edit</button>
+            <button class="btn btn-danger btn-xs" onclick="deleteRequirement('${req.id}')">Del</button>
+          </div>
+        </div>
+        <div class="progress-wrap" style="margin-bottom:${linked.length?'10px':'0'}">
+          <div class="progress-bar" style="width:${pct}%;background:${ok?'':'linear-gradient(90deg,#e8964a,#fbbf24)'}"></div>
+        </div>
+        ${linked.length?`<div style="margin-top:6px">${linkedRows}</div>`:'<div class="text-xs text-dim" style="padding:4px 0">No threads linked yet — link threads from the Threads tab.</div>'}
+      </div>`;
+    }).join('');
+
+    body += `<div style="margin-bottom:24px">
+      <div style="font-family:'Playfair Display',serif;font-size:1.1rem;font-weight:700;color:var(--gold2);margin-bottom:12px;padding-bottom:6px;border-bottom:1px solid var(--border)">${type.label}</div>
+      ${cards}
+    </div>`;
+  }
+
+  if (!reqs.length) body = '<div class="empty-state">No requirements for this term yet. Add one to get started.</div>';
+
+  el.innerHTML = `
+    <div class="section-header">
+      <span class="section-title">Requirements</span>
+      <button class="btn btn-primary" onclick="addRequirement()">+ Add Requirement</button>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="filters">
+        <select id="req-ft" class="finput" style="font-size:12px;padding:5px 8px" onchange="renderRequirements()">
+          <option value="">All Terms</option>${termOpts}
+        </select>
+        <select id="req-fc" class="finput" style="font-size:12px;padding:5px 8px" onchange="renderRequirements()">
+          <option value="">All Characters</option>${charOpts}
+        </select>
+      </div>
+    </div>
+    ${body}`;
+}
+
+let _editReqId = null;
+function addRequirement() {
+  _editReqId = null;
+  const ctId = getCurrentTerm()?.id;
+  openModal('Add Requirement', reqFormHtml(null, ctId),
+    [{label:'Save',cls:'btn-primary',action:'saveRequirement()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}]);
+}
+function editRequirement(id) {
+  const req = DB.requirements.find(r => r.id === id); if (!req) return;
+  _editReqId = id;
+  openModal('Edit Requirement', reqFormHtml(req),
+    [{label:'Save',cls:'btn-primary',action:'saveRequirement()'},
+     {label:'Cancel',cls:'btn-ghost',action:'closeModal()'}]);
+}
+function deleteRequirement(id) {
+  if (!confirm('Delete this requirement? Linked threads will be unlinked.')) return;
+  DB.threads.forEach(t => { if (t.requirementId === id) t.requirementId = null; });
+  DB.requirements = DB.requirements.filter(r => r.id !== id);
+  saveDB(); renderRequirements();
+}
+function reqFormHtml(req, defaultTermId) {
+  const termId = req ? String(req.termId||'') : String(defaultTermId||'');
+  const charId = req?.characterId || '';
+  const termOpts = [...DB.terms].sort((a,b)=>b.id-a.id)
+    .map(t=>`<option value="${t.id}"${String(t.id)===termId?' selected':''}>${esc(t.name)}</option>`).join('');
+  const charOpts = DB.characters
+    .map(c=>`<option value="${c.id}"${c.id===charId?' selected':''}>${esc(c.name)}</option>`).join('');
+  const typeOpts = REQ_TYPES
+    .map(t=>`<option value="${t.key}"${req?.type===t.key?' selected':''}>${t.label}</option>`).join('');
+  return `<form id="req-form" onsubmit="return false">
+    <div class="form-grid-2">
+      <div class="form-row"><label>Character *</label>
+        <select class="finput" name="characterId" required>
+          <option value="">— select —</option>${charOpts}
+        </select>
+      </div>
+      <div class="form-row"><label>Term *</label>
+        <select class="finput" name="termId" required>
+          <option value="">— select —</option>${termOpts}
+        </select>
+      </div>
+    </div>
+    <div class="form-row"><label>Type *</label>
+      <select class="finput" name="type" required>
+        <option value="">— select —</option>${typeOpts}
+      </select>
+    </div>
+    <div class="form-row"><label>Label *</label>
+      <input class="finput" name="label" value="${esc(req?.label||'')}" placeholder="e.g. Work Report, Quidditch Season 185, Astronomy Club" required>
+    </div>
+    <div class="form-grid-2">
+      <div class="form-row"><label>Threads Required</label>
+        <input type="number" class="finput" name="countRequired" min="1" value="${req?.countRequired||1}">
+      </div>
+      <div class="form-row"><label>Min Posts Per Thread <span class="text-dim">(0 = just need the thread)</span></label>
+        <input type="number" class="finput" name="postsPerThread" min="0" value="${req?.postsPerThread||0}">
+      </div>
+    </div>
+    <div class="form-row"><label>Notes <span class="text-dim">(optional)</span></label>
+      <textarea class="finput" name="notes" style="min-height:56px">${esc(req?.notes||'')}</textarea>
+    </div>
+  </form>`;
+}
+function saveRequirement() {
+  const form = document.getElementById('req-form');
+  const characterId = form.querySelector('[name=characterId]').value;
+  const termId      = parseInt(form.querySelector('[name=termId]').value)||null;
+  const type        = form.querySelector('[name=type]').value;
+  const label       = form.querySelector('[name=label]').value.trim();
+  if (!characterId||!termId||!type||!label) { alert('Character, term, type and label are required.'); return; }
+  const data = {
+    characterId, termId, type, label,
+    countRequired:  parseInt(form.querySelector('[name=countRequired]').value)||1,
+    postsPerThread: parseInt(form.querySelector('[name=postsPerThread]').value)||0,
+    notes: form.querySelector('[name=notes]').value.trim(),
+  };
+  if (_editReqId) {
+    const i = DB.requirements.findIndex(r => r.id === _editReqId);
+    DB.requirements[i] = {...DB.requirements[i], ...data};
+  } else {
+    DB.requirements.push({id:uid(), ...data});
+  }
+  saveDB(); closeModal(); renderRequirements();
 }
 
 // ═══════════════════════════════════════════
