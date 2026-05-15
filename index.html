@@ -784,6 +784,9 @@ function renderDashboard() {
       <div class="card stat-box"><div class="stat-val">${ctPosts}</div><div class="stat-lbl">Posts This Term</div></div>
       <div class="card stat-box"><div class="stat-val" style="color:#e8964a">${repliesOwed}</div><div class="stat-lbl">Replies Owed</div></div>
       <div class="card stat-box"><div class="stat-val" style="color:#a78bfa">${startersOwed}</div><div class="stat-lbl">Starters Owed</div></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
+      <button class="btn btn-ghost btn-sm" onclick="logMiscPost()">+ Misc OOC Posts</button>
     </div>` +
     nearDropHtml + dropHtml + warnHtml + attCard +
     `<div class="card"><span class="card-title">Recently Updated</span>
@@ -1436,6 +1439,43 @@ function deleteThread(id) {
   DB.threads=DB.threads.filter(t=>t.id!==id);
   saveDB(); renderThreads();
 }
+function logMiscPost() {
+  const ctId = getCurrentTerm()?.id;
+  const charOpts = DB.characters.filter(c=>c.status==='active')
+    .map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  const termOpts = [...DB.terms].sort((a,b)=>b.id-a.id)
+    .map(t=>`<option value="${t.id}"${t.id===ctId?' selected':''}>${esc(t.name)}</option>`).join('');
+  openModal('Log Misc OOC Posts',
+    `<form id="misc-log-form" onsubmit="return false">
+      <div class="form-row"><label>Character *</label>
+        <select class="finput" id="ml-char" required>
+          <option value="">— select —</option>${charOpts}
+        </select>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-row"><label>Term *</label>
+          <select class="finput" id="ml-term"><option value="">— select —</option>${termOpts}</select>
+        </div>
+        <div class="form-row"><label>Posts to Add</label>
+          <input type="number" class="finput" id="ml-posts" min="1" value="1">
+        </div>
+      </div>
+    </form>`,
+    [{label:'Save', cls:'btn-primary', action:'saveMiscPost()'},
+     {label:'Cancel', cls:'btn-ghost', action:'closeModal()'}]);
+}
+function saveMiscPost() {
+  const charId = document.getElementById('ml-char').value;
+  const termId = document.getElementById('ml-term').value;
+  const posts  = parseInt(document.getElementById('ml-posts').value)||0;
+  if (!charId || !termId || posts < 1) { alert('Character, term, and a post count are required.'); return; }
+  const ch = DB.characters.find(c=>c.id===charId);
+  if (!ch) return;
+  if (!ch.miscPostsByTerm) ch.miscPostsByTerm = {};
+  ch.miscPostsByTerm[String(termId)] = (ch.miscPostsByTerm[String(termId)]||0) + posts;
+  saveDB(); closeModal(); renderDashboard();
+}
+
 function markDropped(id) {
   const th=DB.threads.find(t=>t.id===id); if (!th) return;
   th.status='dropped'; th.updatedAt=today();
